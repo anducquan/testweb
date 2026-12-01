@@ -159,11 +159,11 @@
             });
 
             const adStartTime = 15 * 60;
-            const adEndTime = 15 * 60 + 35;
+            const adEndTime = 15 * 60 + 36;
             art.on('video:timeupdate', () => {
                 if (art.currentTime >= adStartTime && art.currentTime < adEndTime) {
                     art.currentTime = adEndTime;
-                    art.notice.show = 'Đã tự động bỏ qua quảng cáo (15:00–15:35)';
+                    art.notice.show = 'Đã tự động bỏ qua quảng cáo (15:00–15:36)';
                 }
             });
 
