@@ -7,34 +7,10 @@
     <title>Web Phim Chill</title>
     <link rel="stylesheet" href="style.css">
     <style>
-        /* === FILTER BAR === */
-        #filterBar {
-            display: none;
-            background: #0f0f0f;
-            border-bottom: 1px solid rgba(255,255,255,0.07);
-            padding: 10px 24px;
-            position: sticky; top: 60px; z-index: 800;
-        }
-        #filterBar.visible { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-        .filter-group { display: flex; align-items: center; gap: 6px; }
-        .filter-label { color: #888; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; white-space: nowrap; font-family: sans-serif; }
-        .filter-select {
-            background: #1a1a1a; color: #ddd; border: 1px solid #333;
-            padding: 5px 10px; border-radius: 6px; font-size: 13px;
-            cursor: pointer; outline: none; font-family: sans-serif;
-            transition: border-color 0.2s;
-        }
-        .filter-select:hover, .filter-select:focus { border-color: #e50914; }
-        .filter-divider { width: 1px; height: 22px; background: #2a2a2a; margin: 0 4px; }
-        .filter-reset-btn {
-            padding: 5px 12px; border-radius: 6px; border: 1px solid #444;
-            background: transparent; color: #aaa; cursor: pointer; font-size: 12px;
-            font-family: sans-serif; transition: 0.2s; white-space: nowrap;
-        }
-        .filter-reset-btn:hover { border-color: #e50914; color: #e50914; }
+        #filterBar { display: none; position: sticky; top: 74px; z-index: 800; }
+        #filterBar.visible { display: flex; }
         @media (max-width: 768px) {
-            #filterBar.visible { padding: 8px 12px; gap: 6px; }
-            .filter-select { padding: 4px 6px; font-size: 12px; }
+            #filterBar { top: 0; }
         }
 
         /* === PAGINATION === */
@@ -63,40 +39,51 @@
             <nav class="nav-menu">
                 <a href="index.html">Trang chủ</a>
 
-                <div class="dropdown">
-                    <button class="dropdown-toggle" type="button" aria-expanded="false" aria-controls="genreMenu">
-                        Thể loại <span aria-hidden="true">⌄</span>
+                <div class="dropdown category-dropdown">
+                    <button class="dropdown-toggle" type="button" aria-expanded="false" aria-controls="categoryMenu">
+                        Danh mục <span aria-hidden="true">⌄</span>
                     </button>
-                    <div class="dropdown-content" id="genreMenu">
-                        <a href="#" data-category-path="the-loai/hanh-dong" data-category-title="Phim Hành Động">Hành Động</a>
-                        <a href="#" data-category-path="the-loai/tinh-cam" data-category-title="Phim Tình Cảm">Tình Cảm</a>
-                        <a href="#" data-category-path="the-loai/hai-huoc" data-category-title="Phim Hài Hước">Hài Hước</a>
-                        <a href="#" data-category-path="the-loai/kinh-di" data-category-title="Phim Kinh Dị">Kinh Dị</a>
-                        <a href="#" data-category-path="the-loai/hoat-hinh" data-category-title="Phim Hoạt Hình">Hoạt Hình</a>
-                        <a href="#" data-category-path="the-loai/vien-tuong" data-category-title="Phim Viễn Tưởng">Viễn Tưởng</a>
-                        <a href="#" data-category-path="the-loai/phieu-luu" data-category-title="Phim Phiêu Lưu">Phiêu Lưu</a>
-                        <a href="#" data-category-path="the-loai/bi-an" data-category-title="Phim Bí Ẩn">Bí Ẩn</a>
-                        <a href="#" data-category-path="the-loai/tai-lieu" data-category-title="Phim Tài Liệu">Tài Liệu</a>
-                        <a href="#" data-category-path="the-loai/chien-tranh" data-category-title="Phim Chiến Tranh">Chiến Tranh</a>
+                    <div class="dropdown-content category-menu" id="categoryMenu">
+                        <section class="category-group" aria-labelledby="genreHeading">
+                            <h2 id="genreHeading">Thể loại</h2>
+                            <div class="category-options">
+                                <a href="#" data-category-path="the-loai/hanh-dong" data-category-title="Phim Hành Động">Hành Động</a>
+                                <a href="#" data-category-path="the-loai/tinh-cam" data-category-title="Phim Tình Cảm">Tình Cảm</a>
+                                <a href="#" data-category-path="the-loai/hai-huoc" data-category-title="Phim Hài Hước">Hài Hước</a>
+                                <a href="#" data-category-path="the-loai/kinh-di" data-category-title="Phim Kinh Dị">Kinh Dị</a>
+                                <a href="#" data-category-path="the-loai/hoat-hinh" data-category-title="Phim Hoạt Hình">Hoạt Hình</a>
+                                <a href="#" data-category-path="the-loai/vien-tuong" data-category-title="Phim Viễn Tưởng">Viễn Tưởng</a>
+                                <a href="#" data-category-path="the-loai/phieu-luu" data-category-title="Phim Phiêu Lưu">Phiêu Lưu</a>
+                                <a href="#" data-category-path="the-loai/bi-an" data-category-title="Phim Bí Ẩn">Bí Ẩn</a>
+                                <a href="#" data-category-path="the-loai/tai-lieu" data-category-title="Phim Tài Liệu">Tài Liệu</a>
+                                <a href="#" data-category-path="the-loai/the-thao" data-category-title="Phim Thể Thao">Thể Thao</a>
+                                <a href="#" data-category-path="the-loai/am-nhac" data-category-title="Phim Âm Nhạc">Âm Nhạc</a>
+                                <a href="#" data-category-path="the-loai/lich-su" data-category-title="Phim Lịch Sử">Lịch Sử</a>
+                                <a href="#" data-category-path="the-loai/chien-tranh" data-category-title="Phim Chiến Tranh">Chiến Tranh</a>
+                                <a href="#" data-category-path="the-loai/tram-cam" data-category-title="Phim Trầm Cảm">Trầm Cảm</a>
+                            </div>
+                        </section>
+                        <section class="category-group" aria-labelledby="countryHeading">
+                            <h2 id="countryHeading">Quốc gia</h2>
+                            <div class="category-options">
+                                <a href="#" data-category-path="quoc-gia/han-quoc" data-category-title="Phim Hàn Quốc">Hàn Quốc</a>
+                                <a href="#" data-category-path="quoc-gia/trung-quoc" data-category-title="Phim Trung Quốc">Trung Quốc</a>
+                                <a href="#" data-category-path="quoc-gia/au-my" data-category-title="Phim Âu Mỹ">Âu Mỹ</a>
+                                <a href="#" data-category-path="quoc-gia/nhat-ban" data-category-title="Phim Nhật Bản">Nhật Bản</a>
+                                <a href="#" data-category-path="quoc-gia/thai-lan" data-category-title="Phim Thái Lan">Thái Lan</a>
+                                <a href="#" data-category-path="quoc-gia/viet-nam" data-category-title="Phim Việt Nam">Việt Nam</a>
+                            </div>
+                        </section>
+                        <section class="category-group" aria-labelledby="typeHeading">
+                            <h2 id="typeHeading">Loại phim</h2>
+                            <div class="category-options category-options-single">
+                                <a href="#" data-category-path="danh-sach/phim-bo" data-category-title="Phim Bộ Mới">Phim bộ</a>
+                                <a href="#" data-category-path="danh-sach/phim-chieu-rap" data-category-title="Phim Chiếu Rạp">Phim chiếu rạp</a>
+                                <a href="#" data-category-path="danh-sach/phim-moi-cap-nhat" data-category-title="Phim Mới Cập Nhật">Mới cập nhật</a>
+                            </div>
+                        </section>
                     </div>
                 </div>
-
-                <div class="dropdown">
-                    <button class="dropdown-toggle" type="button" aria-expanded="false" aria-controls="countryMenu">
-                        Quốc gia <span aria-hidden="true">⌄</span>
-                    </button>
-                    <div class="dropdown-content" id="countryMenu">
-                        <a href="#" data-category-path="quoc-gia/han-quoc" data-category-title="Phim Hàn Quốc">Hàn Quốc</a>
-                        <a href="#" data-category-path="quoc-gia/trung-quoc" data-category-title="Phim Trung Quốc">Trung Quốc</a>
-                        <a href="#" data-category-path="quoc-gia/au-my" data-category-title="Phim Âu Mỹ">Âu Mỹ</a>
-                        <a href="#" data-category-path="quoc-gia/nhat-ban" data-category-title="Phim Nhật Bản">Nhật Bản</a>
-                        <a href="#" data-category-path="quoc-gia/thai-lan" data-category-title="Phim Thái Lan">Thái Lan</a>
-                        <a href="#" data-category-path="quoc-gia/viet-nam" data-category-title="Phim Việt Nam">Việt Nam</a>
-                    </div>
-                </div>
-
-                <a href="#" onclick="loadCategory('danh-sach/phim-bo','Phim Bộ Mới');return false">Phim Bộ</a>
-                <a href="#" onclick="loadCategory('danh-sach/phim-chieu-rap','Phim Chiếu Rạp');return false">Phim Chiếu Rạp</a>
             </nav>
         </div>
 
@@ -109,57 +96,61 @@
         </div>
     </header>
 
-    <!-- FILTER BAR: hiện khi bấm vào danh mục -->
-    <div id="filterBar">
-        <div class="filter-group">
-            <span class="filter-label">Thể loại</span>
-            <select class="filter-select" id="filterGenre">
-                <option value="">Tất cả</option>
-                <option value="the-loai/hanh-dong">Hành Động</option>
-                <option value="the-loai/tinh-cam">Tình Cảm</option>
-                <option value="the-loai/hai-huoc">Hài Hước</option>
-                <option value="the-loai/kinh-di">Kinh Dị</option>
-                <option value="the-loai/hoat-hinh">Hoạt Hình</option>
-                <option value="the-loai/vien-tuong">Viễn Tưởng</option>
-                <option value="the-loai/phieu-luu">Phiêu Lưu</option>
-                <option value="the-loai/bi-an">Bí Ẩn</option>
-                <option value="the-loai/tai-lieu">Tài Liệu</option>
-                <option value="the-loai/the-thao">Thể Thao</option>
-                <option value="the-loai/am-nhac">Âm Nhạc</option>
-                <option value="the-loai/lich-su">Lịch Sử</option>
-                <option value="the-loai/chien-tranh">Chiến Tranh</option>
-                <option value="the-loai/tram-cam">Trầm Cảm</option>
-            </select>
+    <div id="filterBar" role="region" aria-label="Lọc danh sách phim">
+        <div class="filter-bar-heading">
+            <div class="filter-current">
+                <span class="filter-eyebrow">ĐANG XEM</span>
+                <strong id="filterContext">Danh sách phim</strong>
+            </div>
+            <button class="filter-reset-btn" type="button" onclick="resetFilters()">Xóa bộ lọc</button>
         </div>
-        <div class="filter-divider"></div>
-        <div class="filter-group">
-            <span class="filter-label">Năm</span>
-            <select class="filter-select" id="filterYear">
-                <option value="">Tất cả</option>
-            </select>
+        <div class="filter-controls">
+            <label class="filter-group">
+                <span class="filter-label">Thể loại</span>
+                <select class="filter-select" id="filterGenre">
+                    <option value="">Tất cả</option>
+                    <option value="the-loai/hanh-dong">Hành Động</option>
+                    <option value="the-loai/tinh-cam">Tình Cảm</option>
+                    <option value="the-loai/hai-huoc">Hài Hước</option>
+                    <option value="the-loai/kinh-di">Kinh Dị</option>
+                    <option value="the-loai/hoat-hinh">Hoạt Hình</option>
+                    <option value="the-loai/vien-tuong">Viễn Tưởng</option>
+                    <option value="the-loai/phieu-luu">Phiêu Lưu</option>
+                    <option value="the-loai/bi-an">Bí Ẩn</option>
+                    <option value="the-loai/tai-lieu">Tài Liệu</option>
+                    <option value="the-loai/the-thao">Thể Thao</option>
+                    <option value="the-loai/am-nhac">Âm Nhạc</option>
+                    <option value="the-loai/lich-su">Lịch Sử</option>
+                    <option value="the-loai/chien-tranh">Chiến Tranh</option>
+                    <option value="the-loai/tram-cam">Trầm Cảm</option>
+                </select>
+            </label>
+            <label class="filter-group">
+                <span class="filter-label">Năm</span>
+                <select class="filter-select" id="filterYear">
+                    <option value="">Tất cả</option>
+                </select>
+            </label>
+            <label class="filter-group">
+                <span class="filter-label">Sắp xếp</span>
+                <select class="filter-select" id="filterSort">
+                    <option value="modified.time">Mới cập nhật</option>
+                    <option value="created">Mới đăng</option>
+                    <option value="year">Năm sản xuất</option>
+                </select>
+            </label>
+            <label class="filter-group">
+                <span class="filter-label">Điểm IMDb/TMDB</span>
+                <select class="filter-select" id="filterRate">
+                    <option value="0">Tất cả</option>
+                    <option value="9">9+ (Cực phẩm)</option>
+                    <option value="8">8+ (Rất tốt)</option>
+                    <option value="7">7+ (Tốt)</option>
+                    <option value="6">6+ (Khá)</option>
+                </select>
+            </label>
         </div>
-        <div class="filter-divider"></div>
-        <div class="filter-group">
-            <span class="filter-label">Sắp xếp</span>
-            <select class="filter-select" id="filterSort">
-                <option value="modified.time">Mới cập nhật</option>
-                <option value="created">Mới đăng</option>
-                <option value="year">Năm sản xuất</option>
-            </select>
-        </div>
-        <div class="filter-divider"></div>
-        <div class="filter-group">
-            <span class="filter-label">⭐ Rate</span>
-            <select class="filter-select" id="filterRate">
-                <option value="0">Tất cả</option>
-                <option value="9">9+ (Cực phẩm)</option>
-                <option value="8">8+ (Rất tốt)</option>
-                <option value="7">7+ (Tốt)</option>
-                <option value="6">6+ (Khá)</option>
-            </select>
-        </div>
-        <div class="filter-divider"></div>
-        <button class="filter-reset-btn" onclick="resetFilters()">&#10006; Xoá lọc</button>
+        <div class="active-filter-list" id="activeFilters" aria-live="polite"></div>
     </div>
 
     <div class="container">
@@ -497,9 +488,46 @@
             return path + params;
         }
 
+        function updateCategorySummary() {
+            const context = document.getElementById('filterContext');
+            const activeFilters = document.getElementById('activeFilters');
+            const genreSel = document.getElementById('filterGenre');
+            const year = document.getElementById('filterYear').value;
+            const sort = document.getElementById('filterSort');
+            const minRate = parseFloat(document.getElementById('filterRate').value) || 0;
+            const filters = [];
+
+            context.textContent = currentTitle || 'Danh sách phim';
+            if (genreSel.value && !currentBasePath.startsWith('the-loai/')) {
+                filters.push(genreSel.selectedOptions[0].textContent);
+            }
+            if (year) filters.push(`Năm ${year}`);
+            if (sort.value !== 'modified.time') filters.push(sort.selectedOptions[0].textContent);
+            if (minRate > 0) filters.push(`Điểm ${minRate}+`);
+
+            activeFilters.replaceChildren();
+            filters.forEach(label => {
+                const chip = document.createElement('span');
+                chip.className = 'active-filter-chip';
+                chip.textContent = label;
+                activeFilters.appendChild(chip);
+            });
+        }
+
         function applyFilters(resetPage = true) {
             if (isSearchMode) return; // đang tìm kiếm → không áp filter
             if (resetPage) currentPage = 1;
+            const genreSel = document.getElementById('filterGenre');
+            if (currentBasePath.startsWith('the-loai/')) {
+                if (genreSel.value) {
+                    currentBasePath = genreSel.value;
+                    currentTitle = `Phim ${genreSel.selectedOptions[0].textContent}`;
+                } else {
+                    currentBasePath = 'danh-sach/phim-moi-cap-nhat';
+                    currentTitle = 'Phim Mới Cập Nhật';
+                }
+            }
+            updateCategorySummary();
             const path = getFilteredPath();
             loadCategoryRaw(path, currentTitle);
         }
@@ -662,6 +690,7 @@
 
             // Hiện filter bar
             document.getElementById('filterBar').classList.add('visible');
+            updateCategorySummary();
 
             const path = getFilteredPath();
             await loadCategoryRaw(path, titleName);
@@ -677,7 +706,7 @@
         }
 
         function positionCategoryDropdown(dropdown) {
-            if (window.matchMedia('(max-width: 768px)').matches) {
+            if (window.matchMedia('(max-width: 1100px)').matches) {
                 const headerBottom = document.querySelector('header').getBoundingClientRect().bottom;
                 dropdown.style.setProperty('--dropdown-top', `${Math.round(headerBottom + 8)}px`);
             } else {
@@ -726,7 +755,8 @@
         });
 
         function resetFilters() {
-            document.getElementById('filterGenre').value = '';
+            document.getElementById('filterGenre').value =
+                currentBasePath.startsWith('the-loai/') ? currentBasePath : '';
             document.getElementById('filterYear').value = '';
             document.getElementById('filterSort').value = 'modified.time';
             document.getElementById('filterRate').value = '0';
