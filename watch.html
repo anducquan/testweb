@@ -158,6 +158,15 @@
                 },
             });
 
+            const adStartTime = 15 * 60;
+            const adEndTime = 15 * 60 + 33;
+            art.on('video:timeupdate', () => {
+                if (art.currentTime >= adStartTime && art.currentTime < adEndTime) {
+                    art.currentTime = adEndTime;
+                    art.notice.show = 'Đã tự động bỏ qua quảng cáo (15:00–15:33)';
+                }
+            });
+
             if (slug) {
                 // ================= GỌI API ĐỂ LÀM DANH SÁCH TẬP & CHUYỂN TẬP =================
                 const pOphim = fetch(`https://ophim1.com/v1/api/phim/${slug}`).then(r => r.json());
