@@ -3,7 +3,7 @@
 // Cấu hình Firebase của bạn
 const firebaseConfig = {
   apiKey: "AIzaSyDwQJ27i-rXeV9K0rKKK_pYotKtyvpoYp0",
-  authDomain: "webphim-7a6b2.firebaseapp.com",
+  authDomain: "dq-sigma.vercel.app",
   projectId: "webphim-7a6b2",
   storageBucket: "webphim-7a6b2.firebasestorage.app",
   messagingSenderId: "553878448079",
