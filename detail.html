@@ -364,8 +364,17 @@
                                 <p style="margin-top: 0; line-height: 1.5; color: #ddd;">${contentText}</p>
                             </div>
                             
-                            <h3 style="margin-bottom: 10px;">Danh sách tập:</h3>
-                            <div class="episodes-list" id="epList"></div>
+                            <section class="episode-selection">
+                                <div class="episode-selection-header">
+                                    <div>
+                                        <span class="episode-selection-kicker">BẮT ĐẦU XEM</span>
+                                        <h3>Chọn tập muốn xem</h3>
+                                        <p>Chọn nguồn phát trước, sau đó chọn tập phim.</p>
+                                    </div>
+                                    <span class="episode-selection-count" id="episodeCount">Đang tải tập...</span>
+                                </div>
+                                <div class="episodes-list" id="epList"></div>
+                            </section>
                         </div>
                     </div>
                 `;
@@ -389,87 +398,172 @@
                 const epList = document.getElementById('epList');
                 epList.style.display = 'block'; // Sửa lỗi bị ép dẹt do flex của css cũ
                 epList.innerHTML = ''; // Clear loading text
-                
-                if (episodes.length > 0) {
-                    // === UI TAB SERVER MỚI ===
-                    // Lấy tên phim từ lịch sử (nếu có) để lưu đúng
-                    const currentEpFromHistory = JSON.parse(localStorage.getItem('watchHistory'))?.[slug]?.url || '';
-                    
-                    // Tạo container tab
-                    const tabWrapper = document.createElement('div');
-                    
+
+                const episodeCount = document.getElementById('episodeCount');
+                const savedHistory = JSON.parse(localStorage.getItem('watchHistory')) || {};
+                const currentEpFromHistory = savedHistory[slug]?.url || '';
+                const savedServer = savedHistory[slug]?.server || '';
+                const serverGroups = episodes
+                    .map(server => {
+                        const serverEpisodes = server && Array.isArray(server.server_data)
+                            ? server.server_data.filter(episode => episode && episode.link_m3u8)
+                            : [];
+                        if (serverEpisodes.length === 0) return null;
+                        const serverName = String(server.server_name || '').trim();
+                        const providerMatch = serverName.match(/\((OPhim|KKPhim)\)/i);
+                        const provider = providerMatch ? providerMatch[1] : '';
+                        const quality = serverName.replace(/^Server\s*\d+\s*\([^)]*\)\s*-\s*/i, '').trim();
+                        return {
+                            label: provider ? `${provider}${quality ? ` · ${quality}` : ''}` : (serverName || 'Nguồn phát'),
+                            server,
+                            episodes: serverEpisodes
+                        };
+                    })
+                    .filter(Boolean);
+
+                if (serverGroups.length > 0) {
+                    const picker = document.createElement('div');
+                    picker.className = 'episode-picker';
+
+                    const serverStep = document.createElement('div');
+                    serverStep.className = 'episode-picker-step';
+                    serverStep.innerHTML = '<span class="episode-step-number">1</span><span>Chọn nguồn phát</span>';
+
                     const tabBar = document.createElement('div');
                     tabBar.className = 'server-tabs';
+                    tabBar.setAttribute('role', 'tablist');
+                    tabBar.setAttribute('aria-label', 'Nguồn phát');
 
-                    const epGridWrap = document.createElement('div');
-                    epGridWrap.id = 'serverEpGrid';
+                    const episodeStep = document.createElement('div');
+                    episodeStep.className = 'episode-picker-step episode-picker-step-next';
+                    episodeStep.innerHTML = '<span class="episode-step-number">2</span><span>Chọn tập</span>';
 
-                    // Gom các server có tên giống nhau (SV1 viếtsub, SV2 viếtsub,...) chỉ lấy server_name ngắn
-                    // Nhóm các server theo "Server 1", "Server 2" dựa trên prefix
-                    const serverGroups = [];
-                    episodes.forEach(sv => {
-                        const shortLabel = sv.server_name.includes('OPhim') ? 'SV1 - OPhim' :
-                                           sv.server_name.includes('KKPhim') ? 'SV2 - KKPhim' :
-                                           sv.server_name;
-                        // Mỗi server_name là 1 group riêng
-                        serverGroups.push({ label: shortLabel, server: sv });
-                    });
+                    const episodeToolbar = document.createElement('div');
+                    episodeToolbar.className = 'episode-toolbar';
 
-                    let activeGroupIdx = 0;
-                    // Nếu đang xem dở mà sẫn có lịch sử, mở đúng server cũ
-                    const savedServer = JSON.parse(localStorage.getItem('watchHistory'))?.[slug]?.server || '';
-                    if (savedServer) {
-                        serverGroups.forEach((g, i) => {
-                            if (g.server.server_name === savedServer) activeGroupIdx = i;
-                        });
+                    const activeServerLabel = document.createElement('span');
+                    activeServerLabel.className = 'episode-active-server';
+
+                    const episodeSearch = document.createElement('input');
+                    episodeSearch.className = 'episode-search';
+                    episodeSearch.type = 'search';
+                    episodeSearch.placeholder = 'Tìm tập...';
+                    episodeSearch.setAttribute('aria-label', 'Tìm tập phim');
+
+                    const episodeGrid = document.createElement('div');
+                    episodeGrid.id = 'serverEpGrid';
+                    episodeGrid.className = 'server-ep-grid';
+                    const tabButtons = [];
+                    const savedServerIdx = serverGroups.findIndex(group => group.server.server_name === savedServer);
+                    let activeGroupIdx = savedServerIdx >= 0 ? savedServerIdx : 0;
+
+                    function getEpisodeNumber(name) {
+                        const cleanName = String(name || '').trim();
+                        if (/^(full|hoàn tất)$/i.test(cleanName)) return Number.POSITIVE_INFINITY;
+                        const match = cleanName.match(/(?:tập\s*)?(\d+(?:\.\d+)?)/i);
+                        return match ? Number(match[1]) : null;
                     }
 
-                    function renderEpGrid(groupIdx) {
-                        const sv = serverGroups[groupIdx].server;
-                        epGridWrap.innerHTML = '';
-                        const grid = document.createElement('div');
-                        grid.className = 'server-ep-grid';
-                        sv.server_data.forEach(ep => {
+                    function renderEpisodes(groupIdx) {
+                        const group = serverGroups[groupIdx];
+                        const server = group.server;
+                        const query = episodeSearch.value.trim().toLocaleLowerCase();
+                        const visibleEpisodes = group.episodes
+                            .map((episode, index) => ({ episode, index, number: getEpisodeNumber(episode.name) }))
+                            .sort((a, b) => {
+                                if (a.number !== null && b.number !== null) return a.number - b.number || a.index - b.index;
+                                if (a.number !== null) return -1;
+                                if (b.number !== null) return 1;
+                                return String(a.episode.name || '').localeCompare(String(b.episode.name || ''), 'vi', { numeric: true, sensitivity: 'base' });
+                            })
+                            .filter(item => String(item.episode.name || '').toLocaleLowerCase().includes(query));
+
+                        activeServerLabel.textContent = serverGroups[groupIdx].label;
+                        episodeCount.textContent = query
+                            ? `${visibleEpisodes.length} / ${group.episodes.length} tập`
+                            : `${group.episodes.length} tập`;
+                        episodeSearch.hidden = group.episodes.length <= 12;
+                        episodeGrid.innerHTML = '';
+
+                        if (visibleEpisodes.length === 0) {
+                            const emptyMessage = document.createElement('p');
+                            emptyMessage.className = 'episode-empty';
+                            emptyMessage.textContent = 'Không tìm thấy tập phù hợp.';
+                            episodeGrid.appendChild(emptyMessage);
+                            return;
+                        }
+
+                        visibleEpisodes.forEach(({ episode }) => {
                             const btn = document.createElement('a');
-                            btn.classList.add('ep-btn');
-                            // Đánh dấu tập đang xem dở (so sánh link m3u8)
-                            if (ep.link_m3u8 === currentEpFromHistory) btn.classList.add('current');
-                            btn.textContent = ep.name.replace(/^Tập\s*/i, '');
-                            btn.href = `watch.html?url=${encodeURIComponent(ep.link_m3u8)}&slug=${slug}&server=${encodeURIComponent(sv.server_name)}`;
+                            const episodeName = String(episode.name || 'Tập phim');
+                            const isCurrent = episode.link_m3u8 === currentEpFromHistory;
+                            btn.className = 'ep-btn' + (isCurrent ? ' current' : '');
+                            btn.textContent = episodeName.replace(/^Tập\s*/i, '');
+                            btn.setAttribute('aria-label', `Xem ${episodeName}`);
+                            if (isCurrent) btn.setAttribute('aria-current', 'true');
+                            btn.href = `watch.html?url=${encodeURIComponent(episode.link_m3u8)}&slug=${encodeURIComponent(slug)}&server=${encodeURIComponent(server.server_name)}`;
                             btn.addEventListener('click', function() {
-                                let hist = JSON.parse(localStorage.getItem('watchHistory')) || {};
-                                const epTitle = (ep.name.startsWith('Tập') || ep.name === 'Full') ? ep.name : 'Tập ' + ep.name;
-                                const eName = (serverGroups.length > 1 ? `[${sv.server_name}] ` : '') + epTitle;
-                                hist[slug] = { name: movie.name, thumb: posterUrl, year: movie.year, epName: eName, time: Date.now(), url: ep.link_m3u8, server: sv.server_name };
-                                localStorage.setItem('watchHistory', JSON.stringify(hist));
-                                if (window.syncToCloud) window.syncToCloud('watchHistory', hist);
+                                let history = JSON.parse(localStorage.getItem('watchHistory')) || {};
+                                const episodeTitle = (episodeName.startsWith('Tập') || episodeName === 'Full') ? episodeName : 'Tập ' + episodeName;
+                                const historyEpisodeName = (serverGroups.length > 1 ? `[${server.server_name}] ` : '') + episodeTitle;
+                                history[slug] = {
+                                    name: movie.name,
+                                    thumb: posterUrl,
+                                    year: movie.year,
+                                    epName: historyEpisodeName,
+                                    time: Date.now(),
+                                    url: episode.link_m3u8,
+                                    server: server.server_name
+                                };
+                                localStorage.setItem('watchHistory', JSON.stringify(history));
+                                if (window.syncToCloud) window.syncToCloud('watchHistory', history);
                             });
-                            grid.appendChild(btn);
+                            episodeGrid.appendChild(btn);
                         });
-                        epGridWrap.appendChild(grid);
                     }
 
-                    serverGroups.forEach((g, idx) => {
+                    serverGroups.forEach((group, index) => {
                         const tab = document.createElement('button');
-                        tab.className = 'server-tab-btn' + (idx === activeGroupIdx ? ' active' : '');
-                        tab.textContent = g.label;
+                        tab.type = 'button';
+                        tab.className = 'server-tab-btn';
+                        tab.textContent = group.label;
+                        tab.setAttribute('role', 'tab');
                         tab.addEventListener('click', () => {
-                            document.querySelectorAll('.server-tab-btn').forEach(t => t.classList.remove('active'));
-                            tab.classList.add('active');
-                            activeGroupIdx = idx;
-                            renderEpGrid(idx);
+                            activeGroupIdx = index;
+                            episodeSearch.value = '';
+                            tabButtons.forEach((button, buttonIndex) => {
+                                const isActive = buttonIndex === activeGroupIdx;
+                                button.classList.toggle('active', isActive);
+                                button.setAttribute('aria-selected', String(isActive));
+                            });
+                            renderEpisodes(activeGroupIdx);
                         });
+                        tabButtons.push(tab);
                         tabBar.appendChild(tab);
                     });
 
-                    tabWrapper.appendChild(tabBar);
-                    tabWrapper.appendChild(epGridWrap);
-                    epList.appendChild(tabWrapper);
-                    renderEpGrid(activeGroupIdx);
+                    tabButtons.forEach((tab, index) => {
+                        const isActive = index === activeGroupIdx;
+                        tab.classList.toggle('active', isActive);
+                        tab.setAttribute('aria-selected', String(isActive));
+                    });
+                    episodeSearch.addEventListener('input', () => renderEpisodes(activeGroupIdx));
+                    episodeToolbar.appendChild(activeServerLabel);
+                    episodeToolbar.appendChild(episodeSearch);
+
+                    picker.appendChild(serverStep);
+                    picker.appendChild(tabBar);
+                    picker.appendChild(episodeStep);
+                    picker.appendChild(episodeToolbar);
+                    picker.appendChild(episodeGrid);
+                    epList.appendChild(picker);
+                    renderEpisodes(activeGroupIdx);
                 } else {
-                    epList.innerHTML = '<p>Phim đang cập nhật tập...</p>';
+                    episodeCount.textContent = 'Chưa có tập';
+                    epList.innerHTML = '<p class="episode-empty">Phim chưa có danh sách tập để phát.</p>';
                 }
             } catch (error) {
+                console.error('Lỗi tải giao diện chi tiết phim:', error);
                 container.innerHTML = '<h2>Mất kết nối mạng hoặc lỗi server.</h2>';
             }
         }

@@ -4,17 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Đang xem phim</title>
+    <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/artplayer/dist/artplayer.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <style>
-        body, html { margin: 0; padding: 0; width: 100%; height: 100dvh; background: #000; overflow: hidden; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100dvh; background: radial-gradient(ellipse at 50% 0%, #17131a, #050506 62%); overflow: hidden; }
         .artplayer-app { position: absolute; top: 0; bottom: 0; left: 0; right: 0; width: 100%; height: 100%; padding-bottom: env(safe-area-inset-bottom); z-index: 1;}
-        .back-btn { position: absolute; top: max(15px, env(safe-area-inset-top)); left: max(15px, env(safe-area-inset-left)); z-index: 9999; background: rgba(0,0,0,0.6); color: white; padding: 8px 15px; border-radius: 5px; text-decoration: none; font-family: sans-serif; backdrop-filter: blur(5px); border: 1px solid rgba(255,255,255,0.2); }
+        .back-btn { position: absolute; top: max(18px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left)); z-index: 9999; background: rgba(14,15,20,0.78); color: white; padding: 10px 16px; border-radius: 12px; text-decoration: none; font-family: sans-serif; backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.16); box-shadow: 0 8px 24px rgba(0,0,0,0.25); }
+        .back-btn:hover { background: rgba(229,9,20,0.88); }
         .error-msg { color: white; text-align: center; padding-top: 100px; font-family: sans-serif; display: none; position: relative; z-index: 10;}
+        .intro-player-control { white-space: nowrap; padding: 4px 10px; font-size: 13px; font-weight: 700; }
         
-        #authArea { position: absolute; top: max(15px, env(safe-area-inset-top)); right: max(15px, env(safe-area-inset-right)); z-index: 9999; }
-        .auth-btn { background: #e50914; color: white; border: none; padding: 8px 15px; border-radius: 5px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px; font-family: sans-serif;}
-        .user-profile { display: flex; align-items: center; gap: 10px; cursor: pointer; background: rgba(0,0,0,0.6); padding: 5px 10px; border-radius: 20px; font-family: sans-serif; border: 1px solid rgba(255,255,255,0.2); backdrop-filter: blur(5px);}
+        #authArea { position: absolute; top: max(18px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right)); z-index: 9999; }
+        .auth-btn { background: #e50914; color: white; border: none; padding: 9px 15px; border-radius: 10px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px; font-family: sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,0.3);}
+        .user-profile { display: flex; align-items: center; gap: 10px; cursor: pointer; background: rgba(14,15,20,0.78); padding: 6px 11px; border-radius: 14px; font-family: sans-serif; border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(12px);}
         .user-avatar { width: 28px; height: 28px; border-radius: 50%; }
         .logout-text { font-size: 13px; font-weight: bold; color: #ccc; }
         .logout-text:hover { color: white; }
@@ -26,11 +29,11 @@
         }
         .ep-overlay.open { display: block; }
         .episodes-panel {
-            position: fixed; top: 0; right: -340px; width: 320px; height: 100%;
-            background: rgba(12, 12, 12, 0.97); backdrop-filter: blur(12px);
+            position: fixed; top: 0; right: -380px; width: 360px; height: 100%;
+            background: rgba(13, 14, 19, 0.97); backdrop-filter: blur(18px);
             z-index: 99999; transition: right 0.3s ease; padding: 0;
             box-sizing: border-box; overflow: hidden; color: white;
-            border-left: 1px solid rgba(255,255,255,0.08); font-family: sans-serif;
+            border-left: 1px solid rgba(255,255,255,0.1); box-shadow: -20px 0 50px rgba(0,0,0,0.35); font-family: sans-serif;
             display: flex; flex-direction: column;
         }
         @media (max-width: 768px) {
@@ -38,20 +41,20 @@
             .episodes-panel { width: 100%; right: -100%; }
         }
         .episodes-panel.open { right: 0; }
-        .ep-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 16px 12px; border-bottom: 1px solid rgba(255,255,255,0.08); flex-shrink: 0; }
-        .ep-header h3 { margin: 0; font-size: 17px; color: #e50914; font-weight: bold;}
-        .ep-close-btn { background: transparent; color: #aaa; border: 1px solid #444; padding: 5px 12px; border-radius: 5px; cursor: pointer; transition: 0.2s; font-size: 13px;}
+        .ep-header { display: flex; justify-content: space-between; align-items: center; padding: 18px 18px 14px; border-bottom: 1px solid rgba(255,255,255,0.09); flex-shrink: 0; }
+        .ep-header h3 { margin: 0; font-size: 17px; color: #ff5968; font-weight: bold;}
+        .ep-close-btn { background: #1b1d26; color: #c4c6ce; border: 1px solid rgba(255,255,255,0.12); padding: 7px 12px; border-radius: 9px; cursor: pointer; transition: 0.2s; font-size: 13px;}
         .ep-close-btn:hover { background: #e50914; border-color: #e50914; color: white;}
         /* Tab server trong panel */
-        .panel-server-tabs { display: flex; gap: 6px; padding: 10px 16px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,0.06); flex-shrink: 0; background: rgba(255,255,255,0.02); }
-        .panel-sv-tab { padding: 4px 12px; border-radius: 16px; border: 1px solid #444; background: transparent; color: #aaa; cursor: pointer; font-size: 12px; font-weight: bold; transition: 0.2s; white-space: nowrap; }
+        .panel-server-tabs { display: flex; gap: 8px; padding: 12px 18px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,0.06); flex-shrink: 0; background: rgba(255,255,255,0.02); }
+        .panel-sv-tab { padding: 7px 13px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: #191b24; color: #b7bac5; cursor: pointer; font-size: 12px; font-weight: bold; transition: 0.2s; white-space: nowrap; }
         .panel-sv-tab.active { background: #e50914; border-color: #e50914; color: white; }
-        .panel-sv-tab:hover:not(.active) { border-color: #888; color: white; }
+        .panel-sv-tab:hover:not(.active) { border-color: rgba(229,9,20,0.65); color: white; }
         /* Grid tập */
-        .ep-list-container { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; padding: 14px 16px; overflow-y: auto; flex: 1; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; align-content: start; }
-        .ep-item { background: #252525; padding: 9px 4px; border-radius: 6px; text-decoration: none; color: #ccc; text-align: center; font-size: 13px; font-weight: bold; transition: 0.2s; border: 1px solid #333; }
-        .ep-item:hover { background: #3a3a3a; color: white; border-color: #555; }
-        .ep-item.active { background: #e50914; color: white; font-weight: bold; border-color: #e50914; box-shadow: 0 0 8px rgba(229,9,20,0.4); }
+        .ep-list-container { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 16px 18px; overflow-y: auto; flex: 1; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; align-content: start; }
+        .ep-item { background: #191b24; padding: 10px 4px; border-radius: 9px; text-decoration: none; color: #c4c6cf; text-align: center; font-size: 13px; font-weight: bold; transition: 0.2s; border: 1px solid rgba(255,255,255,0.09); }
+        .ep-item:hover { background: #292c37; color: white; border-color: rgba(255,255,255,0.2); }
+        .ep-item.active { background: #e50914; color: white; font-weight: bold; border-color: #e50914; box-shadow: 0 8px 18px rgba(229,9,20,0.24); }
     </style>
 </head>
 <body>
@@ -77,6 +80,7 @@
         const urlParams = new URLSearchParams(window.location.search);
         let videoUrl = decodeURIComponent(urlParams.get('url'));
         let slug = urlParams.get('slug'); 
+        let loadApiIntroRange = null;
 
         // Hàm mở/đóng panel + overlay
         function openPanel() {
@@ -88,7 +92,10 @@
             document.getElementById('epOverlay').classList.remove('open');
         }
         // Đóng panel bằng phím Escape
-        document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });
+        document.addEventListener('keydown', e => {
+            if (e.key !== 'Escape') return;
+            closePanel();
+        });
 
         // Fix lỗi ấn nút back bị chuyển qua lại giữa các tập đã xem
         const backBtn = document.getElementById('backBtn');
@@ -159,13 +166,165 @@
             });
 
             const adStartTime = 15 * 60;
-            const adEndTime = 15 * 60 + 36;
+            const adEndTime = 15 * 60 + 38;
             art.on('video:timeupdate', () => {
                 if (art.currentTime >= adStartTime && art.currentTime < adEndTime) {
                     art.currentTime = adEndTime;
-                    art.notice.show = 'Đã tự động bỏ qua quảng cáo (15:00–15:36)';
+                    art.notice.show = 'Đã tự động bỏ qua quảng cáo (15:00–15:38)';
                 }
             });
+
+            if (slug) {
+                function normalizeIntroRange(range) {
+                    if (!range) return null;
+                    const start = Number(range.start);
+                    const end = Number(range.end);
+                    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return null;
+                    return { start, end };
+                }
+
+                let introRange = null;
+
+                function updateSkipIntroControl() {
+                    const skipButton = document.getElementById('skipIntroBtn');
+                    const control = skipButton && skipButton.closest('.art-control');
+                    if (!control) return;
+                    const canSkipIntro = introRange && art.currentTime < introRange.end;
+                    control.style.display = canSkipIntro ? '' : 'none';
+                }
+
+                function applyApiIntroRange(range) {
+                    introRange = normalizeIntroRange(range);
+                    updateSkipIntroControl();
+                }
+
+                loadApiIntroRange = async function (movieCandidates, episodeSources) {
+                    const candidates = movieCandidates.filter(movie => movie && typeof movie === 'object');
+                    const tmdbMovie = candidates.find(movie => movie.tmdb && movie.tmdb.id);
+                    const imdbMovie = candidates.find(movie =>
+                        (movie.imdb && movie.imdb.id) || movie.imdb_id || movie.imdbId
+                    );
+                    const tmdbId = tmdbMovie && String(tmdbMovie.tmdb.id);
+                    const imdbId = imdbMovie && String(
+                        (imdbMovie.imdb && imdbMovie.imdb.id) || imdbMovie.imdb_id || imdbMovie.imdbId
+                    );
+                    const hasTmdbId = Boolean(tmdbId && /^\d+$/.test(tmdbId) && Number(tmdbId) > 0);
+                    const hasImdbId = Boolean(imdbId && /^tt\d{7,8}$/.test(imdbId));
+                    if (!hasTmdbId && !hasImdbId) return;
+
+                    const mediaType = String(
+                        (tmdbMovie && tmdbMovie.tmdb && tmdbMovie.tmdb.type) ||
+                        (tmdbMovie && tmdbMovie.type) ||
+                        (imdbMovie && imdbMovie.type) ||
+                        ''
+                    ).toLowerCase();
+                    const isTv = mediaType === 'tv' || /series|serial/.test(mediaType);
+                    const params = new URLSearchParams();
+                    if (hasTmdbId) params.set('tmdb_id', tmdbId);
+                    else params.set('imdb_id', imdbId);
+                    let episodeCoordinates = null;
+
+                    if (isTv) {
+                        const currentEpisode = episodeSources
+                            .flatMap(source => Array.isArray(source.server_data) ? source.server_data : [])
+                            .find(episode => episode && episode.link_m3u8 === videoUrl);
+                        if (!currentEpisode) return;
+
+                        const episodeName = String(currentEpisode.name || '');
+                        const seasonEpisode = episodeName.match(/(?:s|season|mùa)\s*(\d+)\s*(?:e|episode|tập)\s*(\d+)/i);
+                        const episodeNumberMatch = episodeName.match(/(?:tập|episode|ep)\s*[-.]?\s*(\d+)/i);
+                        const season = Number(
+                            currentEpisode.season_number ||
+                            currentEpisode.season ||
+                            (seasonEpisode && seasonEpisode[1]) ||
+                            1
+                        );
+                        const episodeNumber = Number(
+                            (seasonEpisode && seasonEpisode[2]) ||
+                            (episodeNumberMatch && episodeNumberMatch[1]) ||
+                            currentEpisode.episode_number ||
+                            currentEpisode.episode
+                        );
+                        if (!Number.isInteger(season) || season < 0 || !Number.isInteger(episodeNumber) || episodeNumber < 1) return;
+                        episodeCoordinates = { season, episode: episodeNumber };
+                        params.set('season', String(season));
+                        params.set('episode', String(episodeNumber));
+                    };
+
+                    const durationMs = Number(art.duration) * 1000;
+                    if (Number.isFinite(durationMs) && durationMs > 0) {
+                        params.set('duration_ms', String(Math.round(durationMs)));
+                    }
+
+                    try {
+                        const response = await fetch(`https://api.theintrodb.org/v4/media?${params}`);
+                        let apiRange = null;
+                        if (response.status !== 404) {
+                            if (!response.ok) throw new Error(`TheIntroDB trả về HTTP ${response.status}`);
+                            const data = await response.json();
+                            const segment = Array.isArray(data.intro) && data.intro.find(item => {
+                                if (!item || item.end_ms === null || item.end_ms === undefined) return false;
+                                const startMs = item.start_ms === null || item.start_ms === undefined
+                                    ? 0
+                                    : Number(item.start_ms);
+                                const endMs = Number(item.end_ms);
+                                return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs;
+                            });
+                            if (segment) {
+                                apiRange = {
+                                    start: segment.start_ms === null || segment.start_ms === undefined
+                                        ? 0
+                                        : Number(segment.start_ms) / 1000,
+                                    end: Number(segment.end_ms) / 1000
+                                };
+                            }
+                        }
+
+                        if (!apiRange && hasImdbId) {
+                            const fallbackParams = new URLSearchParams({ imdb_id: imdbId });
+                            if (isTv && episodeCoordinates) {
+                                fallbackParams.set('season', String(episodeCoordinates.season));
+                                fallbackParams.set('episode', String(episodeCoordinates.episode));
+                            } else if (!isTv) {
+                                fallbackParams.set('is_movie', 'true');
+                            }
+                            const fallbackResponse = await fetch(`https://api.introdb.app/segments?${fallbackParams}`);
+                            if (fallbackResponse.status !== 404) {
+                                if (!fallbackResponse.ok) throw new Error(`IntroDB trả về HTTP ${fallbackResponse.status}`);
+                                const fallbackData = await fallbackResponse.json();
+                                const intro = fallbackData.intro;
+                                if (intro && intro.end_sec !== null && intro.end_sec !== undefined) {
+                                    const start = intro.start_sec === null || intro.start_sec === undefined
+                                        ? 0
+                                        : Number(intro.start_sec);
+                                    const end = Number(intro.end_sec);
+                                    if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
+                                        apiRange = { start, end };
+                                    }
+                                }
+                            }
+                        }
+                        if (apiRange) applyApiIntroRange(apiRange);
+                    } catch (error) {
+                        console.warn('Không tải được mốc intro từ API:', error);
+                    }
+                }
+
+                art.controls.add({
+                    position: 'right',
+                    html: '<span id="skipIntroBtn" class="intro-player-control">Bỏ qua intro</span>',
+                    tooltip: 'Bỏ qua intro theo mốc từ API',
+                    click: function () {
+                        if (!introRange || art.currentTime >= introRange.end) return;
+                        art.currentTime = introRange.end;
+                        art.notice.show = 'Đã bỏ qua intro';
+                    }
+                });
+                updateSkipIntroControl();
+                art.on('video:timeupdate', updateSkipIntroControl);
+                art.on('video:seeked', updateSkipIntroControl);
+                art.on('video:loadedmetadata', updateSkipIntroControl);
+            }
 
             if (slug) {
                 // ================= GỌI API ĐỂ LÀM DANH SÁCH TẬP & CHUYỂN TẬP =================
@@ -231,6 +390,15 @@
                     try {
                         const ophimData = results[0].status === 'fulfilled' ? results[0].value : null;
                         const kkData = results[1].status === 'fulfilled' ? results[1].value : null;
+                        const movieCandidates = [
+                            ophimData?.data?.item || ophimData?.movie,
+                            kkData?.movie || kkData?.data?.item
+                        ];
+                        if (loadApiIntroRange) {
+                            loadApiIntroRange(movieCandidates, episodes).catch(error => {
+                                console.warn('Không thể xử lý mốc intro từ API:', error);
+                            });
+                        }
                         
                         let movieObj = ophimData?.data?.item || ophimData?.movie || kkData?.movie || kkData?.data?.item || null;
                         let imgDomain = ophimData?.data?.APP_DOMAIN_CDN_IMAGE || kkData?.APP_DOMAIN_CDN_IMAGE || 'https://img.ophim.live';
@@ -321,29 +489,6 @@
                                             localStorage.setItem('videoProgress', JSON.stringify(progressData));
                                             if (currentTime % 15 === 0 && window.syncToCloud) window.syncToCloud('videoProgress', progressData);
                                         }
-                                    });
-
-                                    // Nút Skip Intro — chỉ hiện trong 60s đầu
-                                    let skipIntroDismissed = false;
-                                    art.controls.add({
-                                        position: 'right',
-                                        html: '<span id="skipIntroBtn" style="font-size:13px;font-weight:bold;padding:4px 10px;border:1px solid rgba(255,255,255,0.5);border-radius:4px;cursor:pointer;color:white;background:rgba(0,0,0,0.6);white-space:nowrap;">Bỏ qua Intro</span>',
-                                        tooltip: 'Tua qua 60 giây đầu',
-                                        click: function () {
-                                            art.currentTime = Math.max(art.currentTime + 60, 61);
-                                            skipIntroDismissed = true;
-                                            const btn = document.getElementById('skipIntroBtn');
-                                            if (btn) btn.closest('.art-control').style.display = 'none';
-                                            art.notice.show = 'Đã bỏ qua intro';
-                                        }
-                                    });
-                                    // Ẩn nút khi vượt qua 60s (kể cả tua thủ công)
-                                    art.on('video:timeupdate', () => {
-                                        if (skipIntroDismissed) return;
-                                        const btn = document.getElementById('skipIntroBtn');
-                                        if (!btn) return;
-                                        const ctrl = btn.closest('.art-control');
-                                        if (ctrl) ctrl.style.display = art.currentTime >= 60 ? 'none' : '';
                                     });
 
                                     // Ghi lịch sử từ watch.html (với ảnh và thông tin đầy đủ)
