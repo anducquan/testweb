@@ -64,30 +64,34 @@
                 <a href="index.html">Trang chủ</a>
 
                 <div class="dropdown">
-                    <span style="display:inline-block">Thể loại ▾</span>
-                    <div class="dropdown-content">
-                        <a href="#" onclick="loadCategory('the-loai/hanh-dong','Phim Hành Động');return false">Hành Động</a>
-                        <a href="#" onclick="loadCategory('the-loai/tinh-cam','Phim Tình Cảm');return false">Tình Cảm</a>
-                        <a href="#" onclick="loadCategory('the-loai/hai-huoc','Phim Hài Hước');return false">Hài Hước</a>
-                        <a href="#" onclick="loadCategory('the-loai/kinh-di','Phim Kinh Dị');return false">Kinh Dị</a>
-                        <a href="#" onclick="loadCategory('the-loai/hoat-hinh','Phim Hoạt Hình');return false">Hoạt Hình</a>
-                        <a href="#" onclick="loadCategory('the-loai/vien-tuong','Phim Viễn Tưởng');return false">Viễn Tưởng</a>
-                        <a href="#" onclick="loadCategory('the-loai/phieu-luu','Phim Phiêu Lưu');return false">Phiêu Lưu</a>
-                        <a href="#" onclick="loadCategory('the-loai/bi-an','Phim Bí Ẩn');return false">Bí Ẩn</a>
-                        <a href="#" onclick="loadCategory('the-loai/tai-lieu','Phim Tài Liệu');return false">Tài Liệu</a>
-                        <a href="#" onclick="loadCategory('the-loai/chien-tranh','Phim Chiến Tranh');return false">Chiến Tranh</a>
+                    <button class="dropdown-toggle" type="button" aria-expanded="false" aria-controls="genreMenu">
+                        Thể loại <span aria-hidden="true">⌄</span>
+                    </button>
+                    <div class="dropdown-content" id="genreMenu">
+                        <a href="#" data-category-path="the-loai/hanh-dong" data-category-title="Phim Hành Động">Hành Động</a>
+                        <a href="#" data-category-path="the-loai/tinh-cam" data-category-title="Phim Tình Cảm">Tình Cảm</a>
+                        <a href="#" data-category-path="the-loai/hai-huoc" data-category-title="Phim Hài Hước">Hài Hước</a>
+                        <a href="#" data-category-path="the-loai/kinh-di" data-category-title="Phim Kinh Dị">Kinh Dị</a>
+                        <a href="#" data-category-path="the-loai/hoat-hinh" data-category-title="Phim Hoạt Hình">Hoạt Hình</a>
+                        <a href="#" data-category-path="the-loai/vien-tuong" data-category-title="Phim Viễn Tưởng">Viễn Tưởng</a>
+                        <a href="#" data-category-path="the-loai/phieu-luu" data-category-title="Phim Phiêu Lưu">Phiêu Lưu</a>
+                        <a href="#" data-category-path="the-loai/bi-an" data-category-title="Phim Bí Ẩn">Bí Ẩn</a>
+                        <a href="#" data-category-path="the-loai/tai-lieu" data-category-title="Phim Tài Liệu">Tài Liệu</a>
+                        <a href="#" data-category-path="the-loai/chien-tranh" data-category-title="Phim Chiến Tranh">Chiến Tranh</a>
                     </div>
                 </div>
 
                 <div class="dropdown">
-                    <span style="display:inline-block">Quốc gia ▾</span>
-                    <div class="dropdown-content">
-                        <a href="#" onclick="loadCategory('quoc-gia/han-quoc','Phim Hàn Quốc');return false">Hàn Quốc</a>
-                        <a href="#" onclick="loadCategory('quoc-gia/trung-quoc','Phim Trung Quốc');return false">Trung Quốc</a>
-                        <a href="#" onclick="loadCategory('quoc-gia/au-my','Phim Âu Mỹ');return false">Âu Mỹ</a>
-                        <a href="#" onclick="loadCategory('quoc-gia/nhat-ban','Phim Nhật Bản');return false">Nhật Bản</a>
-                        <a href="#" onclick="loadCategory('quoc-gia/thai-lan','Phim Thái Lan');return false">Thái Lan</a>
-                        <a href="#" onclick="loadCategory('quoc-gia/viet-nam','Phim Việt Nam');return false">Việt Nam</a>
+                    <button class="dropdown-toggle" type="button" aria-expanded="false" aria-controls="countryMenu">
+                        Quốc gia <span aria-hidden="true">⌄</span>
+                    </button>
+                    <div class="dropdown-content" id="countryMenu">
+                        <a href="#" data-category-path="quoc-gia/han-quoc" data-category-title="Phim Hàn Quốc">Hàn Quốc</a>
+                        <a href="#" data-category-path="quoc-gia/trung-quoc" data-category-title="Phim Trung Quốc">Trung Quốc</a>
+                        <a href="#" data-category-path="quoc-gia/au-my" data-category-title="Phim Âu Mỹ">Âu Mỹ</a>
+                        <a href="#" data-category-path="quoc-gia/nhat-ban" data-category-title="Phim Nhật Bản">Nhật Bản</a>
+                        <a href="#" data-category-path="quoc-gia/thai-lan" data-category-title="Phim Thái Lan">Thái Lan</a>
+                        <a href="#" data-category-path="quoc-gia/viet-nam" data-category-title="Phim Việt Nam">Việt Nam</a>
                     </div>
                 </div>
 
@@ -662,6 +666,64 @@
             const path = getFilteredPath();
             await loadCategoryRaw(path, titleName);
         }
+
+        const categoryDropdowns = [...document.querySelectorAll('.dropdown')];
+
+        function closeCategoryDropdowns() {
+            categoryDropdowns.forEach(dropdown => {
+                dropdown.classList.remove('is-open');
+                dropdown.querySelector('.dropdown-toggle').setAttribute('aria-expanded', 'false');
+            });
+        }
+
+        function positionCategoryDropdown(dropdown) {
+            if (window.matchMedia('(max-width: 768px)').matches) {
+                const headerBottom = document.querySelector('header').getBoundingClientRect().bottom;
+                dropdown.style.setProperty('--dropdown-top', `${Math.round(headerBottom + 8)}px`);
+            } else {
+                dropdown.style.removeProperty('--dropdown-top');
+            }
+        }
+
+        categoryDropdowns.forEach(dropdown => {
+            const toggle = dropdown.querySelector('.dropdown-toggle');
+            toggle.addEventListener('click', () => {
+                const shouldOpen = !dropdown.classList.contains('is-open');
+                closeCategoryDropdowns();
+                if (shouldOpen) {
+                    positionCategoryDropdown(dropdown);
+                    dropdown.classList.add('is-open');
+                    toggle.setAttribute('aria-expanded', 'true');
+                }
+            });
+        });
+
+        window.addEventListener('resize', () => {
+            const openDropdown = categoryDropdowns.find(dropdown => dropdown.classList.contains('is-open'));
+            if (openDropdown) positionCategoryDropdown(openDropdown);
+        });
+
+        document.querySelectorAll('.dropdown-content [data-category-path]').forEach(link => {
+            link.addEventListener('click', event => {
+                event.preventDefault();
+                const { categoryPath, categoryTitle } = link.dataset;
+                closeCategoryDropdowns();
+                loadCategory(categoryPath, categoryTitle);
+            });
+        });
+
+        document.addEventListener('click', event => {
+            if (!(event.target instanceof Element) || !event.target.closest('.dropdown')) {
+                closeCategoryDropdowns();
+            }
+        });
+
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape') return;
+            const openToggle = document.querySelector('.dropdown.is-open .dropdown-toggle');
+            closeCategoryDropdowns();
+            if (openToggle) openToggle.focus();
+        });
 
         function resetFilters() {
             document.getElementById('filterGenre').value = '';
