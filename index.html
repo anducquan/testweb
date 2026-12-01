@@ -148,7 +148,7 @@
             <span class="filter-label">⭐ Rate</span>
             <select class="filter-select" id="filterRate">
                 <option value="0">Tất cả</option>
-                <option value="9">9+ (Ướ thích)</option>
+                <option value="9">9+ (Cực phẩm)</option>
                 <option value="8">8+ (Rất tốt)</option>
                 <option value="7">7+ (Tốt)</option>
                 <option value="6">6+ (Khá)</option>
@@ -200,26 +200,70 @@
         const searchGrid = document.getElementById('searchGrid');
         const searchInput = document.getElementById('searchInput');
 
-        async function fetchMovies(url) {
+        const FALLBACK_API = 'https://phimapi.com';
+
+        function esc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+
+        function readJSON(key, fallback) {
             try {
-                const response = await fetch(url);
-                const data = await response.json();
-                return {
-                    items: data.data.items || [],
-                    imgDomain: data.data.APP_DOMAIN_CDN_IMAGE || 'https://img.ophim.live',
-                    pagination: data.data.params ? data.data.params.pagination : null
-                };
-            } catch (error) {
-                console.error('Lỗi:', error);
-                return { items: [], imgDomain: '', pagination: null };
+                const v = JSON.parse(localStorage.getItem(key));
+                return v && typeof v === 'object' ? v : fallback;
+            } catch (e) { return fallback; }
+        }
+
+        function normalizeImg(src, imgDomain) {
+            if (!src) return '';
+            if (/^https?:/i.test(src)) return src;
+            if (!imgDomain) return src;
+            if (imgDomain.includes('phimimg')) return `${imgDomain}/${src.replace(/^\//, '')}`;
+            return `${imgDomain}/uploads/movies/${src}`;
+        }
+
+        async function fetchJSON(url) {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 12000);
+            try {
+                const res = await fetch(url, { signal: ctrl.signal });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return await res.json();
+            } finally { clearTimeout(timer); }
+        }
+
+        function parseListResponse(data, defaultImg) {
+            const d = (data && data.data) ? data.data : (data || {});
+            const items = d.items || (data && data.items) || [];
+            const pagination = (d.params && d.params.pagination) || (data && data.pagination) || null;
+            const imgDomain = d.APP_DOMAIN_CDN_IMAGE || (data && data.APP_DOMAIN_CDN_IMAGE) || defaultImg;
+            return { items, imgDomain, pagination };
+        }
+
+        // Thử OPhim trước, lỗi hoặc rỗng thì chuyển sang KKPhim (phimapi.com)
+        async function fetchMovies(url) {
+            const prefix = `${API_DOMAIN}/v1/api/`;
+            const path = url.startsWith(prefix) ? url.slice(prefix.length) : null;
+            const attempts = [{ url, img: 'https://img.ophim.live' }];
+            if (path !== null) {
+                const fbUrl = (path === 'home' || path.startsWith('home?'))
+                    ? `${FALLBACK_API}/danh-sach/phim-moi-cap-nhat?page=1`
+                    : `${FALLBACK_API}/v1/api/${path}`;
+                attempts.push({ url: fbUrl, img: 'https://phimimg.com' });
             }
+            for (const a of attempts) {
+                try {
+                    const parsed = parseListResponse(await fetchJSON(a.url), a.img);
+                    if (parsed.items.length) return parsed;
+                    console.warn('API trả về rỗng:', a.url);
+                } catch (e) {
+                    console.warn('API lỗi:', a.url, e.message);
+                }
+            }
+            return { items: [], imgDomain: '', pagination: null, failed: true };
         }
 
         function createCardHTML(movie, imgDomain) {
-            let posterUrl = movie.thumb_url || movie.poster_url;
-            if (posterUrl && !posterUrl.startsWith('http')) {
-                posterUrl = `${imgDomain}/uploads/movies/${posterUrl}`;
-            }
+            const posterUrl = normalizeImg(movie.thumb_url || movie.poster_url, imgDomain);
 
             let badgeHTML = `<div class="imdb-badge" style="color:white; background: var(--primary-color);">HD</div>`;
             if (movie.tmdb && movie.tmdb.vote_average > 0) badgeHTML = `<div class="imdb-badge">⭐ ${movie.tmdb.vote_average.toFixed(1)}</div>`;
@@ -248,14 +292,14 @@
             }
 
             return `
-                <a href="detail.html?slug=${movie.slug}" class="movie-card">
+                <a href="detail.html?slug=${encodeURIComponent(movie.slug)}" class="movie-card">
                     <div class="movie-poster-container">
                         ${badgeHTML}
                         ${epBadgeHTML}
-                        <img src="${posterUrl}" alt="${movie.name}" class="movie-poster" loading="lazy" onerror="this.src='https://via.placeholder.com/160x240?text=No+Image'">
+                        <img src="${esc(posterUrl)}" alt="${esc(movie.name)}" class="movie-poster" loading="lazy" onerror="this.src='https://via.placeholder.com/160x240?text=No+Image'">
                     </div>
                     <div class="movie-info">
-                        <div class="movie-title">${movie.name}</div>
+                        <div class="movie-title">${esc(movie.name)}</div>
                         <div class="movie-year">${movie.year || 'Đang cập nhật'}</div>
                     </div>
                 </a>
@@ -264,113 +308,135 @@
 
         async function loadRow(path, elementId) {
             const rowElement = document.getElementById(elementId);
+            rowElement.innerHTML = '<p>Đang tải...</p>';
             const result = await fetchMovies(`${API_DOMAIN}/v1/api/${path}`);
 
-            rowElement.innerHTML = '';
-            if (result.items.length === 0) return rowElement.innerHTML = '<p>Không có phim nào.</p>';
-            result.items.forEach(movie => rowElement.innerHTML += createCardHTML(movie, result.imgDomain));
+            if (result.items.length === 0) {
+                rowElement.innerHTML = result.failed
+                    ? `<p>Không tải được dữ liệu từ máy chủ phim. <a href="#" style="color:#e50914" onclick="loadRow('${path}','${elementId}');return false">Thử lại</a></p>`
+                    : '<p>Không có phim nào.</p>';
+                return;
+            }
+            rowElement.innerHTML = result.items.map(movie => createCardHTML(movie, result.imgDomain)).join('');
         }
 
         // ================= XỬ LÝ PHIM ĐANG XEM =================
+        function cleanEpName(raw) {
+            // epName cũ có dạng "[Server 2 (KKPhim) - Vietsub] Tập 01" → chỉ lấy "Tập 01"
+            return String(raw || '').replace(/^\s*\[[^\]]*\]\s*/, '').trim();
+        }
+
+        function epLabel(raw) {
+            const clean = cleanEpName(raw);
+            if (!clean) return '';
+            if (/^full$/i.test(clean)) return 'Full';
+            return 'Tập ' + clean.replace(/^Tập\s*/i, '');
+        }
+
+        function buildEpBadge(current, total) {
+            if (!current) return '';
+            total = total || '?';
+            const match = String(current).match(/Tập (\d+)/i);
+            const currentNum = match ? match[1] : current;
+            const lower = String(current).toLowerCase();
+            const hasTotal = total !== '?' && total !== '' && total !== '0';
+            if (lower.includes('full') || lower.includes('hoàn tất')) {
+                return `<div class="ep-badge">${hasTotal ? esc(total) + '/' + esc(total) : 'Full'}</div>`;
+            }
+            if (!hasTotal) {
+                return /^\d+$/.test(currentNum)
+                    ? `<div class="ep-badge">${currentNum} Tập</div>`
+                    : `<div class="ep-badge">${esc(current)}</div>`;
+            }
+            return `<div class="ep-badge">${esc(currentNum)}/${esc(total)}</div>`;
+        }
+
         function loadHistory() {
             const historySection = document.getElementById('historySection');
             const rowHistory = document.getElementById('row-history');
-            let history = JSON.parse(localStorage.getItem('watchHistory')) || {};
+            const history = readJSON('watchHistory', {});
+            const slugs = Object.keys(history)
+                .filter(s => history[s] && typeof history[s] === 'object')
+                .sort((a, b) => (history[b].time || 0) - (history[a].time || 0));
 
-            const slugs = Object.keys(history).sort((a, b) => history[b].time - history[a].time);
-
-            if (slugs.length > 0) {
-                historySection.style.display = 'block';
-                rowHistory.innerHTML = '';
-
-                slugs.forEach(slug => {
-                    const m = history[slug];
-                    
-                    let epBadgeHTML = '';
-                    if (m.epCurrent) {
-                        let current = m.epCurrent;
-                        let total = m.epTotal || '?';
-                        let match = current.match(/Tập (\d+)/i);
-                        let currentNum = match ? match[1] : current;
-                        if (current.toLowerCase().includes('full') || current.toLowerCase().includes('hoàn tất')) {
-                            epBadgeHTML = `<div class="ep-badge">${total !== '?' && total !== '' && total !== '0' ? total + '/' + total : 'Full'}</div>`;
-                        } else {
-                            if (total === '?' || total === '' || total === '0') {
-                                if (/^\d+$/.test(currentNum)) epBadgeHTML = `<div class="ep-badge">${currentNum} Tập</div>`;
-                                else epBadgeHTML = `<div class="ep-badge">${current}</div>`;
-                            } else {
-                                epBadgeHTML = `<div class="ep-badge">${currentNum}/${total}</div>`;
-                            }
-                        }
-                    }
-
-                    rowHistory.innerHTML += `
-                        <div class="movie-card" style="position: relative;">
-                            <button onclick="removeHistory(event, '${slug}')" style="position: absolute; top: 5px; right: 5px; background: rgba(229, 9, 20, 0.9); color: white; border: none; border-radius: 50%; width: 25px; height: 25px; font-size: 12px; font-weight: bold; cursor: pointer; z-index: 20; display: flex; align-items: center; justify-content: center;" title="Xóa">✕</button>
-                            <a href="detail.html?slug=${slug}" style="text-decoration: none; color: inherit; display: block;">
-                                <div class="movie-poster-container">
-                                    <div class="imdb-badge" style="background: var(--primary-color); color: white; left: 5px; right: auto; top: 5px; z-index: 2;">Tập ${m.epName.replace('Tập ', 'T')}</div>
-                                    ${epBadgeHTML}
-                                    <img src="${m.thumb}" alt="${m.name}" class="movie-poster" loading="lazy" onerror="this.src='https://via.placeholder.com/160x240?text=No+Image'">
-                                </div>
-                                <div class="movie-info">
-                                    <div class="movie-title">${m.name}</div>
-                                    <div class="movie-year">${m.year || 'Đang cập nhật'}</div>
-                                </div>
-                            </a>
-                        </div>
-                    `;
-                });
-            } else {
+            if (slugs.length === 0) {
                 historySection.style.display = 'none';
+                return;
             }
+            historySection.style.display = 'block';
+            rowHistory.innerHTML = slugs.map(slug => {
+                const m = history[slug];
+                const label = epLabel(m.epName);
+                return `
+                <div class="movie-card" style="position: relative;">
+                    <button onclick="removeHistory(event, '${esc(slug)}')" style="position: absolute; top: 5px; right: 5px; background: rgba(229, 9, 20, 0.9); color: white; border: none; border-radius: 50%; width: 25px; height: 25px; font-size: 12px; font-weight: bold; cursor: pointer; z-index: 20; display: flex; align-items: center; justify-content: center;" title="Xóa">✕</button>
+                    <a href="detail.html?slug=${encodeURIComponent(slug)}" style="text-decoration: none; color: inherit; display: block;">
+                        <div class="movie-poster-container">
+                            ${label ? `<div class="imdb-badge" style="background: var(--primary-color); color: white; left: 5px; right: auto; top: 5px; z-index: 2;">${esc(label)}</div>` : ''}
+                            ${buildEpBadge(m.epCurrent, m.epTotal)}
+                            <img src="${esc(m.thumb || '')}" alt="${esc(m.name)}" class="movie-poster" loading="lazy" onerror="this.onerror=null;this.src='https://via.placeholder.com/160x240?text=No+Image'">
+                        </div>
+                        <div class="movie-info">
+                            <div class="movie-title">${esc(m.name || slug)}</div>
+                            <div class="movie-year">${esc(m.year || 'Đang cập nhật')}</div>
+                        </div>
+                    </a>
+                </div>`;
+            }).join('');
         }
 
-        window.backfillHistoryData = async function() {
-            let history = JSON.parse(localStorage.getItem('watchHistory')) || {};
-            let slugsToUpdate = Object.keys(history).filter(slug => !history[slug].epCurrent);
-            if (slugsToUpdate.length > 0) {
-                let updated = false;
-                
-                await Promise.all(slugsToUpdate.map(async (slug) => {
+        window.backfillHistoryData = async function () {
+            let history = readJSON('watchHistory', {});
+            const needFix = h => h && (!h.epCurrent || !h.thumb || !h.name || /^Server \d/i.test(h.name));
+            const slugsToUpdate = Object.keys(history).filter(slug => needFix(history[slug]));
+            if (slugsToUpdate.length === 0) return;
+
+            let updated = false;
+            await Promise.all(slugsToUpdate.map(async (slug) => {
+                try {
+                    let movieObj = null, imgDomain = 'https://img.ophim.live';
                     try {
-                        let res = await fetch(`https://ophim1.com/v1/api/phim/${slug}`);
-                        let data = await res.json();
-                        let movieObj = null;
-                        
+                        const data = await fetchJSON(`https://ophim1.com/v1/api/phim/${encodeURIComponent(slug)}`);
                         if (data && data.status === 'success' && data.data && data.data.item) {
                             movieObj = data.data.item;
-                        } else {
-                            let resKk = await fetch(`https://phimapi.com/phim/${slug}`);
-                            let dataKk = await resKk.json();
+                            imgDomain = data.data.APP_DOMAIN_CDN_IMAGE || imgDomain;
+                        }
+                    } catch (e) {}
+                    if (!movieObj) {
+                        try {
+                            const dataKk = await fetchJSON(`https://phimapi.com/phim/${encodeURIComponent(slug)}`);
                             if (dataKk && (dataKk.status === true || dataKk.status === 'success')) {
                                 movieObj = dataKk.movie || (dataKk.data && dataKk.data.item);
+                                imgDomain = dataKk.APP_DOMAIN_CDN_IMAGE || 'https://phimimg.com';
                             }
-                        }
+                        } catch (e) {}
+                    }
+                    const h = history[slug];
+                    if (movieObj) {
+                        if (!h.name || /^Server \d/i.test(h.name)) h.name = movieObj.name || h.name;
+                        if (!h.year) h.year = movieObj.year || '';
+                        if (!h.thumb) h.thumb = normalizeImg(movieObj.thumb_url || movieObj.poster_url, imgDomain);
+                        h.epCurrent = movieObj.episode_current || h.epCurrent || '';
+                        h.epTotal = movieObj.episode_total || h.epTotal || '';
+                        updated = true;
+                    } else if (!h.epCurrent) {
+                        h.epCurrent = '?';
+                        updated = true;
+                    }
+                } catch (e) {}
+            }));
 
-                        if (movieObj) {
-                            history[slug].epCurrent = movieObj.episode_current || '';
-                            history[slug].epTotal = movieObj.episode_total || '';
-                            updated = true;
-                        } else {
-                            history[slug].epCurrent = '?';
-                            updated = true;
-                        }
-                    } catch(e) {}
-                }));
-
-                if (updated) {
-                    localStorage.setItem('watchHistory', JSON.stringify(history));
-                    if (window.syncToCloud) window.syncToCloud('watchHistory', history);
-                    loadHistory();
-                }
+            if (updated) {
+                localStorage.setItem('watchHistory', JSON.stringify(history));
+                if (window.syncToCloud) window.syncToCloud('watchHistory', history);
+                loadHistory();
             }
         };
 
         window.removeHistory = function (event, slug) {
             event.preventDefault();
             event.stopPropagation();
-            let history = JSON.parse(localStorage.getItem('watchHistory')) || {};
+            let history = readJSON('watchHistory', {});
             delete history[slug];
             localStorage.setItem('watchHistory', JSON.stringify(history));
             if (window.syncToCloud) window.syncToCloud('watchHistory', history);
@@ -378,7 +444,7 @@
         };
 
         // KHỞI CHẠY TRANG CHỦ
-        loadHistory();
+        try { loadHistory(); } catch (e) { console.error('loadHistory lỗi:', e); }
         backfillHistoryData();
         loadRow('home', 'row-new');
         loadRow('quoc-gia/au-my', 'row-usuk');
@@ -437,7 +503,7 @@
         // Load category không reset filter
         let _cachedItems = []; // Cache dữ liệu API để filter rate không cần re-fetch
         let _cachedImgDomain = '';
-        let _isFetchingRate = false;
+        let _loadToken = 0; // chỉ request mới nhất được phép render
 
         function renderWithRateFilter() {
             const minRate = parseFloat(document.getElementById('filterRate').value) || 0;
@@ -456,9 +522,7 @@
             }
         }
 
-        async function fetchMoreForRate(apiPath) {
-            if (_isFetchingRate) return;
-            _isFetchingRate = true;
+        async function fetchMoreForRate(apiPath, token) {
             
             searchGrid.innerHTML = '<p style="color:#aaa;padding:20px;text-align:center;">Đang gom dữ liệu từ nhiều trang để lọc Rate... Vui lòng đợi.</p>';
             
@@ -478,6 +542,7 @@
             }
             
             const results = await Promise.all(promises);
+            if (token !== _loadToken) return;
             let combinedItems = [];
             results.forEach(res => {
                 if (res.items) combinedItems.push(...res.items);
@@ -490,7 +555,6 @@
             _cachedImgDomain = results[0]?.imgDomain || _cachedImgDomain;
 
             renderWithRateFilter();
-            _isFetchingRate = false;
         }
 
         async function loadCategoryRaw(apiPath, titleName) {
@@ -498,10 +562,10 @@
             searchSection.style.display = 'block';
             document.getElementById('searchTitle').textContent = titleName;
             
+            const myToken = ++_loadToken;
             const minRate = parseFloat(document.getElementById('filterRate').value) || 0;
-            
             if (minRate > 0) {
-                 await fetchMoreForRate(apiPath);
+                await fetchMoreForRate(apiPath, myToken);
                  return;
             }
 
@@ -513,6 +577,7 @@
             }
 
             const result = await fetchMovies(`${API_DOMAIN}/v1/api/${apiPath}`);
+            if (myToken !== _loadToken) return;
             _cachedItems = result.items;
             _cachedImgDomain = result.imgDomain;
             renderWithRateFilter(); 
