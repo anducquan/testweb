@@ -1,4 +1,4 @@
-// Sử dụng Firebase phiên bản 8 (Compat) để chạy trực tiếp từ file:/// không cần Local Server
+// Sử dụng Firebase phiên bản 8 (Compat)
 
 // Cấu hình Firebase của bạn
 const firebaseConfig = {
@@ -16,19 +16,51 @@ const auth = firebase.auth();
 const provider = new firebase.auth.GoogleAuthProvider();
 const db = firebase.firestore();
 
+function showSignInError(error) {
+  console.error("Lỗi đăng nhập Google:", error);
+
+  const messages = {
+    "auth/unauthorized-domain": "Tên miền hiện tại chưa được cấp quyền đăng nhập. Thêm domain của website trong Firebase Console > Authentication > Settings > Authorized domains.",
+    "auth/operation-not-allowed": "Đăng nhập Google chưa được bật trong Firebase Console > Authentication > Sign-in method.",
+    "auth/operation-not-supported-in-this-environment": "Trình duyệt hoặc địa chỉ hiện tại không hỗ trợ đăng nhập Google. Hãy mở website bằng HTTPS trên Chrome, Safari hoặc trình duyệt ngoài.",
+    "auth/network-request-failed": "Không kết nối được Firebase. Kiểm tra mạng rồi thử lại.",
+    "auth/web-storage-unsupported": "Trình duyệt đang chặn bộ nhớ cần thiết cho đăng nhập. Hãy bật cookie/bộ nhớ trang web hoặc mở bằng trình duyệt ngoài."
+  };
+  const message = messages[error.code] || `${error.code || "Lỗi không xác định"}: ${error.message || "Không thể hoàn tất đăng nhập."}`;
+  alert(`Đăng nhập Google thất bại: ${message}`);
+}
+
+function syncLocalDataAfterSignIn() {
+  const localSaved = JSON.parse(localStorage.getItem('savedMovies')) || {};
+  const localHistory = JSON.parse(localStorage.getItem('watchHistory')) || {};
+  const localProgress = JSON.parse(localStorage.getItem('videoProgress')) || {};
+  if (Object.keys(localSaved).length > 0) window.syncToCloud('savedMovies', localSaved);
+  if (Object.keys(localHistory).length > 0) window.syncToCloud('watchHistory', localHistory);
+  if (Object.keys(localProgress).length > 0) window.syncToCloud('videoProgress', localProgress);
+}
+
+const redirectPendingKey = 'googleSignInRedirectPending';
+
+function startRedirectSignIn() {
+  sessionStorage.setItem(redirectPendingKey, '1');
+  auth.signInWithRedirect(provider).catch((error) => {
+    sessionStorage.removeItem(redirectPendingKey);
+    showSignInError(error);
+  });
+}
+
 // Xử lý kết quả redirect khi quay lại trang (cho mobile hoặc khi popup bị chặn)
 auth.getRedirectResult().then((result) => {
+  sessionStorage.removeItem(redirectPendingKey);
   if (result && result.user) {
     console.log("Đăng nhập thành công qua redirect!", result.user.displayName);
-    let localSaved = JSON.parse(localStorage.getItem('savedMovies')) || {};
-    let localHistory = JSON.parse(localStorage.getItem('watchHistory')) || {};
-    let localProgress = JSON.parse(localStorage.getItem('videoProgress')) || {};
-    if (Object.keys(localSaved).length > 0) window.syncToCloud('savedMovies', localSaved);
-    if (Object.keys(localHistory).length > 0) window.syncToCloud('watchHistory', localHistory);
-    if (Object.keys(localProgress).length > 0) window.syncToCloud('videoProgress', localProgress);
+    syncLocalDataAfterSignIn();
   }
 }).catch((error) => {
-  console.error("Lỗi redirect result:", error);
+  const redirectWasPending = sessionStorage.getItem(redirectPendingKey) === '1';
+  sessionStorage.removeItem(redirectPendingKey);
+  if (redirectWasPending) showSignInError(error);
+  else console.error("Lỗi redirect result:", error);
 });
 
 // Hàm đẩy dữ liệu lên Firestore
@@ -74,24 +106,24 @@ function renderAuthUI(user) {
 
 // Các hàm này cần gán vào window để HTML có thể gọi qua onclick=""
 window.handleSignIn = function () {
-  // Thử popup trước, nếu bị chặn thì fallback sang redirect (hỗ trợ mobile + GitHub Pages)
+  const isMobileBrowser = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isMobileBrowser) {
+    startRedirectSignIn();
+    return;
+  }
+
   auth.signInWithPopup(provider)
     .then((result) => {
       console.log("Đăng nhập thành công!", result.user.displayName);
-      let localSaved = JSON.parse(localStorage.getItem('savedMovies')) || {};
-      let localHistory = JSON.parse(localStorage.getItem('watchHistory')) || {};
-      let localProgress = JSON.parse(localStorage.getItem('videoProgress')) || {};
-      if (Object.keys(localSaved).length > 0) window.syncToCloud('savedMovies', localSaved);
-      if (Object.keys(localHistory).length > 0) window.syncToCloud('watchHistory', localHistory);
-      if (Object.keys(localProgress).length > 0) window.syncToCloud('videoProgress', localProgress);
+      syncLocalDataAfterSignIn();
     }).catch((error) => {
       // Nếu popup bị chặn -> dùng redirect thay thế
-      if (error.code === 'auth/popup-blocked' || error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') {
+      if (['auth/popup-blocked', 'auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/operation-not-supported-in-this-environment'].includes(error.code)) {
         console.warn("Popup bị chặn, chuyển sang đăng nhập bằng redirect...");
-        auth.signInWithRedirect(provider);
+        startRedirectSignIn();
       } else {
-        console.error("Lỗi đăng nhập:", error);
-        alert("Lỗi đăng nhập: " + error.message);
+        showSignInError(error);
       }
     });
 }
