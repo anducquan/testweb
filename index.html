@@ -38,6 +38,7 @@
             <a href="index.html" class="logo">NETFLIX FAKE</a>
             <nav class="nav-menu">
                 <a href="index.html">Trang chủ</a>
+                <a href="index.html?view=trending" class="trending-nav-link">🔥 Trending</a>
 
                 <div class="dropdown category-dropdown">
                     <button class="dropdown-toggle" type="button" aria-expanded="false" aria-controls="categoryMenu">
@@ -165,8 +166,8 @@
                 <p>Đang tải...</p>
             </div>
 
-            <h2 class="section-title">🔥 Trending tuần này</h2>
-            <div class="movie-row" id="row-trending">
+            <h2 class="section-title">Phim Hàn Quốc Tuyển Chọn</h2>
+            <div class="movie-row" id="row-korea">
                 <p>Đang tải...</p>
             </div>
 
@@ -175,13 +176,73 @@
                 <p>Đang tải...</p>
             </div>
 
-            <h2 class="section-title">Phim Hàn Quốc Tuyển Chọn</h2>
-            <div class="movie-row" id="row-korea">
+            <h2 class="section-title">Phim Hoa Ngữ (Trung Quốc)</h2>
+            <div class="movie-row" id="row-china">
+                <p>Đang tải...</p>
+            </div>
+        </div>
+
+        <div id="trendingSection" style="display: none;">
+            <div class="trending-filters" role="region" aria-label="Lọc phim Trending">
+                <label class="filter-group">
+                    <span class="filter-label">Loại phim</span>
+                    <select class="filter-select" id="trendingTypeFilter">
+                        <option value="">Tất cả</option>
+                        <option value="movie">Phim lẻ</option>
+                        <option value="tv">Phim bộ</option>
+                    </select>
+                </label>
+                <label class="filter-group">
+                    <span class="filter-label">Quốc gia</span>
+                    <select class="filter-select" id="trendingCountryFilter">
+                        <option value="">Tất cả quốc gia</option>
+                    </select>
+                </label>
+                <label class="filter-group">
+                    <span class="filter-label">Thể loại</span>
+                    <select class="filter-select" id="trendingGenreFilter">
+                        <option value="">Tất cả</option>
+                        <option value="28,10759">Hành động</option>
+                        <option value="12,10759">Phiêu lưu</option>
+                        <option value="16">Hoạt hình</option>
+                        <option value="35">Hài</option>
+                        <option value="80">Tội phạm</option>
+                        <option value="99">Tài liệu</option>
+                        <option value="18">Chính kịch</option>
+                        <option value="10751">Gia đình</option>
+                        <option value="14,10765">Giả tưởng</option>
+                        <option value="27">Kinh dị</option>
+                        <option value="9648">Bí ẩn</option>
+                        <option value="10749">Tình cảm</option>
+                        <option value="878,10765">Khoa học viễn tưởng</option>
+                        <option value="53">Gây cấn</option>
+                    </select>
+                </label>
+                <label class="filter-group">
+                    <span class="filter-label">Năm phát hành</span>
+                    <select class="filter-select" id="trendingYearFilter">
+                        <option value="">Tất cả</option>
+                    </select>
+                </label>
+                <label class="filter-group">
+                    <span class="filter-label">Điểm TMDB</span>
+                    <select class="filter-select" id="trendingRatingFilter">
+                        <option value="0">Tất cả</option>
+                        <option value="9">9+</option>
+                        <option value="8">8+</option>
+                        <option value="7">7+</option>
+                        <option value="6">6+</option>
+                    </select>
+                </label>
+                <button class="filter-reset-btn" id="resetTrendingFilters" type="button">Xóa bộ lọc</button>
+            </div>
+            <h2 class="section-title">🔥 Trending 30 ngày qua</h2>
+            <div class="movie-grid trending-page-grid" id="row-trending">
                 <p>Đang tải...</p>
             </div>
 
-            <h2 class="section-title">Phim Hoa Ngữ (Trung Quốc)</h2>
-            <div class="movie-row" id="row-china">
+            <h2 class="section-title">🇰🇷 Phim Hàn trong 30 ngày qua</h2>
+            <div class="movie-grid trending-page-grid" id="row-trending-korea">
                 <p>Đang tải...</p>
             </div>
         </div>
@@ -196,9 +257,11 @@
     <script>
         const API_DOMAIN = 'https://ophim1.com';
         const homeSections = document.getElementById('homeSections');
+        const trendingSection = document.getElementById('trendingSection');
         const searchSection = document.getElementById('searchSection');
         const searchGrid = document.getElementById('searchGrid');
         const searchInput = document.getElementById('searchInput');
+        const isTrendingView = new URLSearchParams(window.location.search).get('view') === 'trending';
 
         const FALLBACK_API = 'https://phimapi.com';
 
@@ -320,47 +383,371 @@
             rowElement.innerHTML = result.items.map(movie => createCardHTML(movie, result.imgDomain)).join('');
         }
 
-        async function loadTrendingRow() {
-            const rowElement = document.getElementById('row-trending');
+        function normalizeTrendingTitle(value) {
+            return String(value || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLocaleLowerCase()
+                .replace(/[\s\-:.,'’]/g, '');
+        }
+
+        function matchesTrendingMovie(movie, trending) {
+            const trendingTitles = [
+                trending.title,
+                trending.originalTitle
+            ].map(normalizeTrendingTitle).filter(Boolean);
+            const providerTitles = [
+                movie.name,
+                movie.origin_name,
+                movie.title,
+                movie.original_name,
+                movie.original_title
+            ].map(normalizeTrendingTitle).filter(Boolean);
+
+            if (!trendingTitles.some(title => providerTitles.includes(title))) return false;
+
+            const movieYear = Number(movie.year);
+            const trendingYear = Number(trending.year);
+            return !movieYear || !trendingYear || Math.abs(movieYear - trendingYear) <= 1;
+        }
+
+        async function resolveTrendingMovie(trending) {
+            const queries = [...new Set([trending.title, trending.originalTitle].filter(Boolean))];
+            const results = await Promise.all(queries.map(query =>
+                fetchMovies(`${API_DOMAIN}/v1/api/tim-kiem?keyword=${encodeURIComponent(query)}&page=1`)
+            ));
+
+            for (const result of results) {
+                const movie = result.items.find(item => item.slug && matchesTrendingMovie(item, trending));
+                if (movie) return { movie, failed: false };
+            }
+
+            return { movie: null, failed: results.length > 0 && results.every(result => result.failed) };
+        }
+
+        async function handleTrendingCardClick(event) {
+            const card = event.target instanceof Element ? event.target.closest('.trending-card') : null;
+            if (!card || card.dataset.loading === 'true') return;
+
+            event.preventDefault();
+            card.dataset.loading = 'true';
+            const status = card.querySelector('.trending-status');
+            status.textContent = 'Đang tìm phim trong kho...';
+
             try {
-                const data = await fetchJSON(
-                    'https://api.themoviedb.org/3/trending/all/week?api_key=5698002a4036f06fe874295cebfe66a5&language=vi-VN'
-                );
-                const items = (data.results || []).filter(item => item.title || item.name);
-                if (items.length === 0) {
-                    rowElement.innerHTML = '<p>Chưa có danh sách trending.</p>';
+                const result = await resolveTrendingMovie({
+                    title: card.dataset.title,
+                    originalTitle: card.dataset.originalTitle,
+                    year: card.dataset.year
+                });
+
+                if (result.movie) {
+                    window.location.assign(`detail.html?slug=${encodeURIComponent(result.movie.slug)}`);
                     return;
                 }
 
-                rowElement.innerHTML = items.slice(0, 20).map((item, index) => {
-                    const title = item.title || item.name;
-                    const year = (item.release_date || item.first_air_date || '').slice(0, 4);
-                    const mediaType = item.media_type === 'tv' ? 'PHIM BỘ' : 'PHIM LẺ';
-                    const poster = item.poster_path
-                        ? `https://image.tmdb.org/t/p/w342${item.poster_path}`
-                        : 'https://via.placeholder.com/160x240?text=No+Image';
-                    const searchUrl = `index.html?search=${encodeURIComponent(title)}`;
-                    const rating = Number(item.vote_average);
-                    const score = rating > 0 ? `<div class="imdb-badge">⭐ ${rating.toFixed(1)}</div>` : '';
+                status.textContent = result.failed
+                    ? 'Kho phim đang không phản hồi. Vui lòng thử lại.'
+                    : 'Phim này chưa có trong kho để mở trực tiếp.';
+            } catch (error) {
+                console.error('Không tìm được phim Trending trong kho:', error);
+                status.textContent = 'Không tìm được phim lúc này. Vui lòng thử lại.';
+            } finally {
+                card.dataset.loading = 'false';
+            }
+        }
 
-                    return `
-                        <a href="${searchUrl}" class="movie-card trending-card" aria-label="Tìm phim ${esc(title)}">
-                            <div class="movie-poster-container">
-                                <span class="trending-rank">#${index + 1} TRENDING</span>
-                                ${score}
-                                <img src="${esc(poster)}" alt="${esc(title)}" class="movie-poster" loading="lazy" onerror="this.onerror=null;this.src='https://via.placeholder.com/160x240?text=No+Image'">
-                            </div>
-                            <div class="movie-info">
-                                <div class="movie-title">${esc(title)}</div>
-                                <div class="movie-year">${esc(year || mediaType)}${year ? ` · ${mediaType}` : ''}</div>
-                            </div>
-                        </a>`;
+        let trendingMonthlyItems = [];
+        let trendingKoreanItems = [];
+
+        const TRENDING_COUNTRY_LABELS = {
+            AU: 'Úc', BR: 'Brazil', CA: 'Canada', CN: 'Trung Quốc', DE: 'Đức',
+            ES: 'Tây Ban Nha', FR: 'Pháp', GB: 'Vương quốc Anh', HK: 'Hồng Kông',
+            ID: 'Indonesia', IN: 'Ấn Độ', IT: 'Ý', JP: 'Nhật Bản', KR: 'Hàn Quốc',
+            MX: 'Mexico', MY: 'Malaysia', PH: 'Philippines', RU: 'Nga', SG: 'Singapore',
+            TH: 'Thái Lan', TR: 'Thổ Nhĩ Kỳ', TW: 'Đài Loan', US: 'Hoa Kỳ', VN: 'Việt Nam'
+        };
+
+        function getTrendingYear(item) {
+            return Number(String(item.release_date || item.first_air_date || '').slice(0, 4)) || 0;
+        }
+
+        function getTrendingCountries(item) {
+            if (Array.isArray(item.origin_country)) return item.origin_country;
+            if (Array.isArray(item.production_countries)) {
+                return item.production_countries.map(country => country.iso_3166_1).filter(Boolean);
+            }
+            return [];
+        }
+
+        function isKoreanTrendingItem(item) {
+            return getTrendingCountries(item).includes('KR') || item.original_language === 'ko';
+        }
+
+        function containsHangul(value) {
+            return /[\uac00-\ud7af]/.test(String(value || ''));
+        }
+
+        function applyEnglishTrendingTitle(item, englishItemsByKey) {
+            const title = item.title || item.name;
+            if (!containsHangul(title)) return;
+
+            const englishItem = englishItemsByKey.get(`${item.media_type}:${item.id}`);
+            const englishTitle = item.media_type === 'tv' ? englishItem?.name : englishItem?.title;
+            if (englishTitle && !containsHangul(englishTitle)) item.display_title = englishTitle;
+        }
+
+        function getTrendingDateRange() {
+            const end = new Date();
+            const start = new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
+            const format = date => [
+                date.getFullYear(),
+                String(date.getMonth() + 1).padStart(2, '0'),
+                String(date.getDate()).padStart(2, '0')
+            ].join('-');
+            return { start: format(start), end: format(end) };
+        }
+
+        async function addTrendingMovieCountries(items, apiKey) {
+            const movies = items.filter(item =>
+                item.media_type === 'movie' && (!Array.isArray(item.origin_country) || item.origin_country.length === 0)
+            );
+            let nextIndex = 0;
+            const workers = Array.from({ length: Math.min(5, movies.length) }, async () => {
+                while (nextIndex < movies.length) {
+                    const movie = movies[nextIndex++];
+                    try {
+                        const details = await fetchJSON(`https://api.themoviedb.org/3/movie/${movie.id}?api_key=${apiKey}&language=vi-VN`);
+                        movie.origin_country = [
+                            ...(details.origin_country || []),
+                            ...(details.production_countries || []).map(country => country.iso_3166_1)
+                        ].filter(Boolean);
+                    } catch (error) {
+                        console.warn(`Không lấy được quốc gia của phim "${movie.title || movie.original_title}":`, error);
+                        movie.origin_country = [];
+                    }
+                }
+            });
+            await Promise.all(workers);
+        }
+
+        async function applyLatinTrendingTitles(items, englishItemsByKey, apiKey) {
+            await Promise.all(items.map(async item => {
+                const title = item.title || item.name;
+                if (!containsHangul(title)) return;
+
+                const key = `${item.media_type}:${item.id}`;
+                const englishItem = englishItemsByKey.get(key);
+                const englishTitle = item.media_type === 'tv' ? englishItem?.name : englishItem?.title;
+                if (englishTitle && !containsHangul(englishTitle)) {
+                    item.display_title = englishTitle;
+                    return;
+                }
+
+                try {
+                    const details = await fetchJSON(`https://api.themoviedb.org/3/${item.media_type}/${item.id}?api_key=${apiKey}&language=en-US`);
+                    const localizedTitle = item.media_type === 'tv' ? details.name : details.title;
+                    if (localizedTitle && !containsHangul(localizedTitle)) {
+                        item.display_title = localizedTitle;
+                        return;
+                    }
+                } catch (error) {
+                    console.warn(`Không tải được tên tiếng Anh của "${title}":`, error);
+                }
+
+                const endpoint = item.media_type === 'tv'
+                    ? `tv/${item.id}/alternative_titles`
+                    : `movie/${item.id}/alternative_titles`;
+                try {
+                    const data = await fetchJSON(`https://api.themoviedb.org/3/${endpoint}?api_key=${apiKey}`);
+                    const alternatives = data.titles || data.results || [];
+                    const latinAlternative = alternatives
+                        .filter(alternative => alternative.title && !containsHangul(alternative.title))
+                        .sort((a, b) => Number(b.iso_3166_1 === 'US') - Number(a.iso_3166_1 === 'US'))[0];
+                    if (latinAlternative) item.display_title = latinAlternative.title;
+                } catch (error) {
+                    console.warn(`Không tìm được tên Latin cho "${title}":`, error);
+                }
+            }));
+        }
+
+        function filterTrendingItems(items) {
+            const type = document.getElementById('trendingTypeFilter').value;
+            const country = document.getElementById('trendingCountryFilter').value;
+            const genreIds = document.getElementById('trendingGenreFilter').value
+                .split(',').filter(Boolean).map(Number);
+            const year = Number(document.getElementById('trendingYearFilter').value);
+            const minRating = Number(document.getElementById('trendingRatingFilter').value);
+
+            return items.filter(item => {
+                if (type && item.media_type !== type) return false;
+                if (country && !getTrendingCountries(item).includes(country)) return false;
+                if (genreIds.length && !(item.genre_ids || []).some(id => genreIds.includes(Number(id)))) return false;
+                if (year && getTrendingYear(item) !== year) return false;
+                if ((Number(item.vote_average) || 0) < minRating) return false;
+                return true;
+            });
+        }
+
+        function renderTrendingCards(target, trendingItems) {
+            target.innerHTML = trendingItems.map((item, index) => {
+                const title = item.display_title || item.title || item.name;
+                const originalTitle = item.original_title || item.original_name || '';
+                const year = getTrendingYear(item) || '';
+                const mediaType = item.media_type === 'tv' ? 'PHIM BỘ' : 'PHIM LẺ';
+                const poster = item.poster_path
+                    ? `https://image.tmdb.org/t/p/w342${item.poster_path}`
+                    : 'https://via.placeholder.com/160x240?text=No+Image';
+                const rating = Number(item.vote_average);
+                const score = rating > 0 ? `<div class="imdb-badge">⭐ ${rating.toFixed(1)}</div>` : '';
+
+                return `
+                    <a href="#" class="movie-card trending-card" data-title="${esc(title)}" data-original-title="${esc(originalTitle)}" data-year="${esc(year)}" aria-label="Mở phim ${esc(title)}">
+                        <div class="movie-poster-container">
+                            <span class="trending-rank">#${index + 1} TRENDING</span>
+                            ${score}
+                            <img src="${esc(poster)}" alt="${esc(title)}" class="movie-poster" loading="lazy" onerror="this.onerror=null;this.src='https://via.placeholder.com/160x240?text=No+Image'">
+                        </div>
+                        <div class="movie-info">
+                            <div class="movie-title">${esc(title)}</div>
+                            <div class="movie-year">${esc(year || mediaType)}${year ? ` · ${mediaType}` : ''}</div>
+                            <span class="trending-status" role="status" aria-live="polite"></span>
+                        </div>
+                    </a>`;
+            }).join('') || '<p>Không có phim phù hợp với bộ lọc.</p>';
+        }
+
+        function renderFilteredTrendingItems() {
+            renderTrendingCards(document.getElementById('row-trending'), filterTrendingItems(trendingMonthlyItems));
+            renderTrendingCards(document.getElementById('row-trending-korea'), filterTrendingItems(trendingKoreanItems));
+        }
+
+        function updateTrendingYearOptions() {
+            const yearSelect = document.getElementById('trendingYearFilter');
+            const years = [...new Set([...trendingMonthlyItems, ...trendingKoreanItems]
+                .map(getTrendingYear).filter(Boolean))].sort((a, b) => b - a);
+            yearSelect.innerHTML = '<option value="">Tất cả</option>' +
+                years.map(year => `<option value="${year}">${year}</option>`).join('');
+        }
+
+        async function loadTrendingCountryNames(apiKey) {
+            try {
+                const countries = await fetchJSON(`https://api.themoviedb.org/3/configuration/countries?api_key=${apiKey}&language=vi-VN`);
+                return new Map(countries.map(country => [
+                    country.iso_3166_1,
+                    country.native_name || country.english_name || country.iso_3166_1
+                ]));
+            } catch (error) {
+                console.warn('Không tải được tên quốc gia TMDB:', error);
+                return new Map();
+            }
+        }
+
+        function updateTrendingCountryOptions(countryNames) {
+            const countrySelect = document.getElementById('trendingCountryFilter');
+            const selectedCountry = countrySelect.value;
+            const countryCodes = [...new Set([...trendingMonthlyItems, ...trendingKoreanItems]
+                .flatMap(getTrendingCountries))].sort();
+            countrySelect.innerHTML = '<option value="">Tất cả quốc gia</option>' +
+                countryCodes.map(code => {
+                    const label = TRENDING_COUNTRY_LABELS[code] || countryNames.get(code) || code;
+                    return `<option value="${esc(code)}">${esc(label)}</option>`;
                 }).join('');
+            if (countryCodes.includes(selectedCountry)) countrySelect.value = selectedCountry;
+        }
+
+        async function loadTrendingRow() {
+            const rowElement = document.getElementById('row-trending');
+            const koreanRowElement = document.getElementById('row-trending-korea');
+            rowElement.onclick = handleTrendingCardClick;
+            koreanRowElement.onclick = handleTrendingCardClick;
+            const apiKey = '5698002a4036f06fe874295cebfe66a5';
+            const dateRange = getTrendingDateRange();
+            try {
+                const [movieData, tvData] = await Promise.all([
+                    fetchJSON(`https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&primary_release_date.gte=${dateRange.start}&primary_release_date.lte=${dateRange.end}&sort_by=popularity.desc&language=vi-VN&page=1`),
+                    fetchJSON(`https://api.themoviedb.org/3/discover/tv?api_key=${apiKey}&first_air_date.gte=${dateRange.start}&first_air_date.lte=${dateRange.end}&sort_by=popularity.desc&language=vi-VN&page=1`)
+                ]);
+                const monthlyMovies = (movieData.results || []).map(item => ({ ...item, media_type: 'movie' }));
+                const monthlyTv = (tvData.results || []).map(item => ({ ...item, media_type: 'tv' }));
+                trendingMonthlyItems = [...monthlyMovies, ...monthlyTv]
+                    .filter(item => item.title || item.name)
+                    .sort((a, b) => (Number(b.popularity) || 0) - (Number(a.popularity) || 0));
+                renderFilteredTrendingItems();
+                const countryNamesPromise = loadTrendingCountryNames(apiKey);
+                const movieCountryPromise = addTrendingMovieCountries(monthlyMovies, apiKey);
+
+                try {
+                    const [tvData, movieData, tvEnglishData, movieEnglishData] = await Promise.all([
+                        fetchJSON(`https://api.themoviedb.org/3/discover/tv?api_key=${apiKey}&with_origin_country=KR&first_air_date.gte=${dateRange.start}&first_air_date.lte=${dateRange.end}&sort_by=popularity.desc&language=vi-VN&page=1`),
+                        fetchJSON(`https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&with_origin_country=KR&with_original_language=ko&primary_release_date.gte=${dateRange.start}&primary_release_date.lte=${dateRange.end}&sort_by=popularity.desc&language=vi-VN&page=1`),
+                        fetchJSON(`https://api.themoviedb.org/3/discover/tv?api_key=${apiKey}&with_origin_country=KR&first_air_date.gte=${dateRange.start}&first_air_date.lte=${dateRange.end}&sort_by=popularity.desc&language=en-US&page=1`),
+                        fetchJSON(`https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&with_origin_country=KR&with_original_language=ko&primary_release_date.gte=${dateRange.start}&primary_release_date.lte=${dateRange.end}&sort_by=popularity.desc&language=en-US&page=1`)
+                    ]);
+                    const englishItemsByKey = new Map([
+                        ...(tvEnglishData.results || []).map(item => [`tv:${item.id}`, item]),
+                        ...(movieEnglishData.results || []).map(item => [`movie:${item.id}`, item])
+                    ]);
+                    trendingMonthlyItems.filter(isKoreanTrendingItem)
+                        .forEach(item => applyEnglishTrendingTitle(item, englishItemsByKey));
+                    const koreanTv = (tvData.results || []).map(item => ({
+                        ...item,
+                        media_type: 'tv',
+                        origin_country: item.origin_country || ['KR']
+                    }));
+                    const koreanMovies = (movieData.results || []).map(item => ({
+                        ...item,
+                        media_type: 'movie',
+                        origin_country: ['KR']
+                    }));
+                    [...koreanTv, ...koreanMovies].forEach(item => applyEnglishTrendingTitle(item, englishItemsByKey));
+                    const popularKoreanItems = Array.from(
+                        { length: Math.max(koreanTv.length, koreanMovies.length) },
+                        (_, index) => [koreanTv[index], koreanMovies[index]]
+                    ).flat().filter(Boolean);
+                    const uniqueItems = new Map();
+                    [...trendingMonthlyItems.filter(isKoreanTrendingItem), ...popularKoreanItems].forEach(item => {
+                        const key = `${item.media_type}:${item.id}`;
+                        if (!uniqueItems.has(key)) uniqueItems.set(key, item);
+                    });
+                    trendingKoreanItems = Array.from(uniqueItems.values());
+                    await applyLatinTrendingTitles(trendingKoreanItems, englishItemsByKey, apiKey);
+                    const latinTitles = new Map(trendingKoreanItems
+                        .filter(item => item.display_title)
+                        .map(item => [`${item.media_type}:${item.id}`, item.display_title]));
+                    trendingMonthlyItems.forEach(item => {
+                        const title = latinTitles.get(`${item.media_type}:${item.id}`);
+                        if (title) item.display_title = title;
+                    });
+                    const [countryNames] = await Promise.all([countryNamesPromise, movieCountryPromise]);
+                    updateTrendingYearOptions();
+                    updateTrendingCountryOptions(countryNames);
+                    renderFilteredTrendingItems();
+                } catch (error) {
+                    console.error('Không tải được danh sách phim Hàn trong 30 ngày:', error);
+                    trendingKoreanItems = trendingMonthlyItems.filter(isKoreanTrendingItem);
+                    const [countryNames] = await Promise.all([countryNamesPromise, movieCountryPromise]);
+                    updateTrendingYearOptions();
+                    updateTrendingCountryOptions(countryNames);
+                    renderFilteredTrendingItems();
+                }
             } catch (error) {
                 console.error('Không tải được danh sách trending:', error);
                 rowElement.innerHTML = '<p>Không tải được trending. Vui lòng tải lại trang để thử lại.</p>';
+                koreanRowElement.innerHTML = '<p>Không tải được danh sách phim Hàn trong 30 ngày.</p>';
             }
         }
+
+        ['trendingTypeFilter', 'trendingCountryFilter', 'trendingGenreFilter', 'trendingYearFilter', 'trendingRatingFilter']
+            .forEach(id => document.getElementById(id).addEventListener('change', renderFilteredTrendingItems));
+        document.getElementById('resetTrendingFilters').addEventListener('click', () => {
+            document.getElementById('trendingTypeFilter').value = '';
+            document.getElementById('trendingCountryFilter').value = '';
+            document.getElementById('trendingGenreFilter').value = '';
+            document.getElementById('trendingYearFilter').value = '';
+            document.getElementById('trendingRatingFilter').value = '0';
+            renderFilteredTrendingItems();
+        });
 
         // ================= XỬ LÝ PHIM ĐANG XEM =================
         function cleanEpName(raw) {
@@ -485,14 +872,17 @@
             loadHistory();
         };
 
-        // KHỞI CHẠY TRANG CHỦ
-        try { loadHistory(); } catch (e) { console.error('loadHistory lỗi:', e); }
-        backfillHistoryData();
-        loadRow('home', 'row-new');
-        loadTrendingRow();
-        loadRow('quoc-gia/au-my', 'row-usuk');
-        loadRow('quoc-gia/han-quoc', 'row-korea');
-        loadRow('quoc-gia/trung-quoc', 'row-china');
+        // KHỞI CHẠY TRANG
+        if (!isTrendingView) {
+            try { loadHistory(); } catch (e) { console.error('loadHistory lỗi:', e); }
+            backfillHistoryData();
+            loadRow('home', 'row-new');
+            loadRow('quoc-gia/au-my', 'row-usuk');
+            loadRow('quoc-gia/han-quoc', 'row-korea');
+            loadRow('quoc-gia/trung-quoc', 'row-china');
+        } else {
+            loadTrendingRow();
+        }
 
         // ================= HÀM FILTER VÀ PHÂN TRANG =================
         let currentBasePath = ''; // Path gốc (vd: 'the-loai/hanh-dong')
@@ -639,6 +1029,7 @@
 
         async function loadCategoryRaw(apiPath, titleName) {
             homeSections.style.display = 'none';
+            trendingSection.style.display = 'none';
             searchSection.style.display = 'block';
             document.getElementById('searchTitle').textContent = titleName;
             
@@ -840,7 +1231,8 @@
                     document.getElementById('filterBar').classList.add('visible');
                     applyFilters();
                 } else {
-                    homeSections.style.display = 'block';
+                    homeSections.style.display = isTrendingView ? 'none' : 'block';
+                    trendingSection.style.display = isTrendingView ? 'block' : 'none';
                     searchSection.style.display = 'none';
                     document.getElementById('filterBar').classList.remove('visible');
                 }
@@ -853,6 +1245,7 @@
                 currentPage = 1;
                 document.getElementById('filterBar').classList.remove('visible');
                 homeSections.style.display = 'none';
+                trendingSection.style.display = 'none';
                 searchSection.style.display = 'block';
                 loadCategoryRaw(`tim-kiem?keyword=${encodeURIComponent(keyword)}&page=${currentPage}`, `🔍 Kết quả: "${keyword}"`);
             }, 400);
@@ -867,6 +1260,7 @@
                 currentPage = 1;
                 document.getElementById('filterBar').classList.remove('visible');
                 homeSections.style.display = 'none';
+                trendingSection.style.display = 'none';
                 searchSection.style.display = 'block';
                 loadCategoryRaw(`tim-kiem?keyword=${encodeURIComponent(keyword)}&page=${currentPage}`, `🔍 Kết quả: "${keyword}"`);
             }
@@ -880,6 +1274,7 @@
             const searchQuery = params.get('search');
             const category = params.get('category');
             const title = params.get('title');
+            const view = params.get('view');
 
             if (searchQuery) {
                 // Điền tên diễn viên vào ô tìm kiếm cho đẹp
@@ -897,6 +1292,11 @@
                 loadCategoryRaw(`tim-kiem?keyword=${encodeURIComponent(searchQuery)}&page=${currentPage}`, `Kết quả: "${searchQuery}"`);
             } else if (category && title) {
                 loadCategory(category, title);
+            } else if (view === 'trending') {
+                homeSections.style.display = 'none';
+                trendingSection.style.display = 'block';
+                searchSection.style.display = 'none';
+                document.getElementById('filterBar').classList.remove('visible');
             }
             // Nếu không có search hay category thì trang chủ đã tự load ở trên rồi (dòng 188-192)
         });

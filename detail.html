@@ -60,6 +60,7 @@
             <a href="index.html" class="logo">NETFLIX FAKE</a>
             <nav class="nav-menu">
                 <a href="index.html">Trang chủ</a>
+                <a href="index.html?view=trending" class="trending-nav-link">🔥 Trending</a>
 
                 <div class="dropdown">
                     <span style="display:inline-block">Thể loại ▾</span>
@@ -132,7 +133,7 @@
             const apiKey = '5698002a4036f06fe874295cebfe66a5';
 
             async function getCast(id) {
-                const response = await fetch(`https://api.themoviedb.org/3/${mediaType}/${id}/credits?api_key=${apiKey}&language=ko-KR`);
+                const response = await fetch(`https://api.themoviedb.org/3/${mediaType}/${id}/credits?api_key=${apiKey}&language=en-US`);
                 if (!response.ok) return null;
                 const credits = await response.json();
                 return credits.cast && credits.cast.length ? credits.cast : null;
@@ -281,7 +282,7 @@
                 // ================= XỬ LÝ NÚT DIỄN VIÊN BẤM ĐƯỢC VÀ HÌNH ẢNH =================
                 let actorsHTML = '<span style="color:#aaa;">Đang cập nhật</span>';
                 
-                // Lấy dàn diễn viên TMDB theo ID, hoặc dò đúng phim bằng tên + năm.
+                // Lấy tên phiên âm và tên nhân vật từ TMDB cho mọi ngôn ngữ.
                 let peoplesData = null;
                 let tmdbId = movie.tmdb?.id || (kkphimMovie && kkphimMovie.tmdb ? kkphimMovie.tmdb.id : null);
                 let tmdbType = movie.tmdb?.type || (kkphimMovie && kkphimMovie.tmdb ? kkphimMovie.tmdb.type : null);
@@ -326,7 +327,7 @@
                             <${cardTag} ${actorUrl} class="actor-card" style="min-width: 100px; text-align: center; text-decoration: none; display: block; color: inherit;">
                                 <img src="${escapeHTML(img)}" alt="${displayName}" style="width: 80px; height: 80px; border-radius: 50%; object-fit: cover; margin-bottom: 5px; border: 2px solid #333; transition: border-color 0.3s;" onmouseover="this.style.borderColor='#e50914'" onmouseout="this.style.borderColor='#333'">
                                 <div style="font-size: 12px; font-weight: bold; color: #fff; line-height: 1.2;">${displayName}</div>
-                                <div style="font-size: 10px; color: #aaa; line-height: 1.2; margin-top: 3px;">${character}</div>
+                                <div style="font-size: 10px; color: #aaa; line-height: 1.2; margin-top: 3px;">${character ? `Vai: ${character}` : ''}</div>
                             </${cardTag}>
                         `;
                     });
