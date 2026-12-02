@@ -165,6 +165,11 @@
                 <p>Đang tải...</p>
             </div>
 
+            <h2 class="section-title">🔥 Trending tuần này</h2>
+            <div class="movie-row" id="row-trending">
+                <p>Đang tải...</p>
+            </div>
+
             <h2 class="section-title">Hành Động Mỹ - Âu</h2>
             <div class="movie-row" id="row-usuk">
                 <p>Đang tải...</p>
@@ -315,6 +320,48 @@
             rowElement.innerHTML = result.items.map(movie => createCardHTML(movie, result.imgDomain)).join('');
         }
 
+        async function loadTrendingRow() {
+            const rowElement = document.getElementById('row-trending');
+            try {
+                const data = await fetchJSON(
+                    'https://api.themoviedb.org/3/trending/all/week?api_key=5698002a4036f06fe874295cebfe66a5&language=vi-VN'
+                );
+                const items = (data.results || []).filter(item => item.title || item.name);
+                if (items.length === 0) {
+                    rowElement.innerHTML = '<p>Chưa có danh sách trending.</p>';
+                    return;
+                }
+
+                rowElement.innerHTML = items.slice(0, 20).map((item, index) => {
+                    const title = item.title || item.name;
+                    const year = (item.release_date || item.first_air_date || '').slice(0, 4);
+                    const mediaType = item.media_type === 'tv' ? 'PHIM BỘ' : 'PHIM LẺ';
+                    const poster = item.poster_path
+                        ? `https://image.tmdb.org/t/p/w342${item.poster_path}`
+                        : 'https://via.placeholder.com/160x240?text=No+Image';
+                    const searchUrl = `index.html?search=${encodeURIComponent(title)}`;
+                    const rating = Number(item.vote_average);
+                    const score = rating > 0 ? `<div class="imdb-badge">⭐ ${rating.toFixed(1)}</div>` : '';
+
+                    return `
+                        <a href="${searchUrl}" class="movie-card trending-card" aria-label="Tìm phim ${esc(title)}">
+                            <div class="movie-poster-container">
+                                <span class="trending-rank">#${index + 1} TRENDING</span>
+                                ${score}
+                                <img src="${esc(poster)}" alt="${esc(title)}" class="movie-poster" loading="lazy" onerror="this.onerror=null;this.src='https://via.placeholder.com/160x240?text=No+Image'">
+                            </div>
+                            <div class="movie-info">
+                                <div class="movie-title">${esc(title)}</div>
+                                <div class="movie-year">${esc(year || mediaType)}${year ? ` · ${mediaType}` : ''}</div>
+                            </div>
+                        </a>`;
+                }).join('');
+            } catch (error) {
+                console.error('Không tải được danh sách trending:', error);
+                rowElement.innerHTML = '<p>Không tải được trending. Vui lòng tải lại trang để thử lại.</p>';
+            }
+        }
+
         // ================= XỬ LÝ PHIM ĐANG XEM =================
         function cleanEpName(raw) {
             // epName cũ có dạng "[Server 2 (KKPhim) - Vietsub] Tập 01" → chỉ lấy "Tập 01"
@@ -442,6 +489,7 @@
         try { loadHistory(); } catch (e) { console.error('loadHistory lỗi:', e); }
         backfillHistoryData();
         loadRow('home', 'row-new');
+        loadTrendingRow();
         loadRow('quoc-gia/au-my', 'row-usuk');
         loadRow('quoc-gia/han-quoc', 'row-korea');
         loadRow('quoc-gia/trung-quoc', 'row-china');

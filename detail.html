@@ -22,6 +22,18 @@
             text-decoration: none; font-size: 13px; transition: 0.2s;
         }
         .actor-tag:hover { background: #e50914; color: white; transform: scale(1.05);}
+        .actor-name-list { display: flex; flex-wrap: wrap; gap: 8px; }
+        .actor-name-tag {
+            display: inline-flex;
+            align-items: center;
+            padding: 6px 10px;
+            border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 999px;
+            background: rgba(255,255,255,0.07);
+            color: #eee;
+            font-size: 13px;
+            line-height: 1.3;
+        }
 
         /* === TAB SERVER UI === */
         .server-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -98,6 +110,79 @@
         const slug = urlParams.get('slug');
 
         let savedMovies = JSON.parse(localStorage.getItem('savedMovies')) || {};
+
+        function escapeHTML(value) {
+            return String(value == null ? '' : value).replace(/[&<>"']/g, char => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            })[char]);
+        }
+
+        function normalizeTitle(value) {
+            return String(value || '').toLocaleLowerCase().replace(/[\s\-:.,'’]/g, '');
+        }
+
+        async function fetchTMDBCast(movie, tmdbId, tmdbType) {
+            const mediaType = tmdbType === 'tv' || tmdbType === 'movie'
+                ? tmdbType
+                : (movie.type === 'series' || movie.type === 'tv' ? 'tv' : 'movie');
+            const apiKey = '5698002a4036f06fe874295cebfe66a5';
+
+            async function getCast(id) {
+                const response = await fetch(`https://api.themoviedb.org/3/${mediaType}/${id}/credits?api_key=${apiKey}&language=ko-KR`);
+                if (!response.ok) return null;
+                const credits = await response.json();
+                return credits.cast && credits.cast.length ? credits.cast : null;
+            }
+
+            if (tmdbId) {
+                try {
+                    const cast = await getCast(tmdbId);
+                    if (cast) return cast;
+                } catch (error) {
+                    console.warn('Không tải được dàn diễn viên TMDB theo ID:', error);
+                }
+            }
+
+            const aliases = Array.isArray(movie.alternative_names) ? movie.alternative_names : [];
+            const names = [...new Set([movie.origin_name, movie.name, ...aliases].filter(Boolean))];
+            const movieYear = Number(movie.year);
+            const exactTitles = new Set(names.map(normalizeTitle));
+
+            for (const name of names) {
+                try {
+                    const yearParam = Number.isFinite(movieYear) && movieYear > 0
+                        ? `&${mediaType === 'tv' ? 'first_air_date_year' : 'year'}=${movieYear}`
+                        : '';
+                    const response = await fetch(
+                        `https://api.themoviedb.org/3/search/${mediaType}?api_key=${apiKey}&query=${encodeURIComponent(name)}${yearParam}`
+                    );
+                    if (!response.ok) continue;
+
+                    const search = await response.json();
+                    const match = (search.results || []).find(item => {
+                        const titles = mediaType === 'tv'
+                            ? [item.name, item.original_name]
+                            : [item.title, item.original_title];
+                        const sameTitle = titles.some(title => exactTitles.has(normalizeTitle(title)));
+                        const date = mediaType === 'tv' ? item.first_air_date : item.release_date;
+                        const resultYear = Number(String(date || '').slice(0, 4));
+                        const sameYear = !movieYear || !resultYear || Math.abs(movieYear - resultYear) <= 1;
+                        return sameTitle && sameYear;
+                    });
+                    if (!match) continue;
+
+                    const cast = await getCast(match.id);
+                    if (cast) return cast;
+                } catch (error) {
+                    console.warn(`Không tra được dàn diễn viên TMDB theo tên "${name}":`, error);
+                }
+            }
+            return null;
+        }
 
         async function loadDetail() {
             if (!slug) return container.innerHTML = '<h2>Không tìm thấy mã phim!</h2>';
@@ -196,27 +281,22 @@
                 // ================= XỬ LÝ NÚT DIỄN VIÊN BẤM ĐƯỢC VÀ HÌNH ẢNH =================
                 let actorsHTML = '<span style="color:#aaa;">Đang cập nhật</span>';
                 
-                // Lấy thông tin diễn viên bằng TMDB (để đảm bảo tên tiếng Anh) hoặc fallback OPhim
+                // Lấy dàn diễn viên TMDB theo ID, hoặc dò đúng phim bằng tên + năm.
                 let peoplesData = null;
                 let tmdbId = movie.tmdb?.id || (kkphimMovie && kkphimMovie.tmdb ? kkphimMovie.tmdb.id : null);
-                let tmdbType = movie.tmdb?.type || (kkphimMovie && kkphimMovie.tmdb ? kkphimMovie.tmdb.type : 'movie');
+                let tmdbType = movie.tmdb?.type || (kkphimMovie && kkphimMovie.tmdb ? kkphimMovie.tmdb.type : null);
 
-                if (tmdbId) {
-                    try {
-                        const tmdbRes = await fetch(`https://api.themoviedb.org/3/${tmdbType}/${tmdbId}/credits?api_key=5698002a4036f06fe874295cebfe66a5&language=en-US`).then(r => r.json());
-                        if (tmdbRes && tmdbRes.cast && tmdbRes.cast.length > 0) {
-                            peoplesData = {
-                                profile_sizes: { w185: "https://image.tmdb.org/t/p/w185" },
-                                peoples: tmdbRes.cast.slice(0, 20).map(c => ({
-                                    tmdb_people_id: c.id,
-                                    name: c.name,
-                                    character: c.character,
-                                    profile_path: c.profile_path,
-                                    also_known_as: [c.name]
-                                }))
-                            };
-                        }
-                    } catch(e) {}
+                const tmdbCast = await fetchTMDBCast(movie, tmdbId, tmdbType);
+                if (tmdbCast) {
+                    peoplesData = {
+                        profile_sizes: { w185: "https://image.tmdb.org/t/p/w185" },
+                        peoples: tmdbCast.slice(0, 20).map(c => ({
+                            tmdb_people_id: c.id,
+                            name: c.name,
+                            character: c.character,
+                            profile_path: c.profile_path
+                        }))
+                    };
                 }
                 if (!peoplesData) {
                     try {
@@ -234,32 +314,31 @@
                     actorsHTML = '<div class="actor-list" style="display:flex; overflow-x:auto; gap:15px; padding-bottom:10px;">';
                     peoplesData.peoples.forEach(actor => {
                         const img = actor.profile_path ? `${baseImgUrl}${actor.profile_path}` : 'https://via.placeholder.com/185x278?text=No+Image';
-                        
-                        // Ưu tiên dùng tên Latin (tiếng Anh) thay vì tiếng Hàn/Trung/Nhật
-                        let displayName = actor.name;
-                        if (!/^[A-Za-z0-9\s\.\-]+$/.test(displayName) && actor.also_known_as && actor.also_known_as.length > 0) {
-                            const latinName = actor.also_known_as.find(n => /^[A-Za-z0-9\s\.\-]+$/.test(n));
-                            if (latinName) displayName = latinName;
-                        }
-                        
-                        // Link sang trang actor.html với tmdb_people_id
-                        const actorUrl = `actor.html?tmdb_id=${actor.tmdb_people_id}&name=${encodeURIComponent(displayName)}&img=${encodeURIComponent(img)}`;
-                        
+                        const displayName = escapeHTML(actor.name || '');
+                        const character = escapeHTML(actor.character || '');
+                        const actorId = actor.tmdb_people_id || actor.id;
+                        const cardTag = actorId ? 'a' : 'div';
+                        const actorUrl = actorId
+                            ? `href="actor.html?tmdb_id=${encodeURIComponent(actorId)}&name=${encodeURIComponent(actor.name || '')}&img=${encodeURIComponent(img)}"`
+                            : '';
+
                         actorsHTML += `
-                            <a href="${actorUrl}" class="actor-card" style="min-width: 100px; text-align: center; text-decoration: none; display: block;">
-                                <img src="${img}" alt="${displayName}" style="width: 80px; height: 80px; border-radius: 50%; object-fit: cover; margin-bottom: 5px; border: 2px solid #333; transition: border-color 0.3s;" onmouseover="this.style.borderColor='#e50914'" onmouseout="this.style.borderColor='#333'">
-                                <div style="font-size: 12px; font-weight: bold; color: #fff; line-height: 1.2; transition: color 0.3s;" onmouseover="this.style.color='#e50914'" onmouseout="this.style.color='#fff'">${displayName}</div>
-                                <div style="font-size: 10px; color: #aaa; line-height: 1.2; margin-top: 3px;">${actor.character || ''}</div>
-                            </a>
+                            <${cardTag} ${actorUrl} class="actor-card" style="min-width: 100px; text-align: center; text-decoration: none; display: block; color: inherit;">
+                                <img src="${escapeHTML(img)}" alt="${displayName}" style="width: 80px; height: 80px; border-radius: 50%; object-fit: cover; margin-bottom: 5px; border: 2px solid #333; transition: border-color 0.3s;" onmouseover="this.style.borderColor='#e50914'" onmouseout="this.style.borderColor='#333'">
+                                <div style="font-size: 12px; font-weight: bold; color: #fff; line-height: 1.2;">${displayName}</div>
+                                <div style="font-size: 10px; color: #aaa; line-height: 1.2; margin-top: 3px;">${character}</div>
+                            </${cardTag}>
                         `;
                     });
                     actorsHTML += '</div>';
                 } 
-                // Fallback hiển thị text nếu không có API hình ảnh
+                // Fallback names do not link because they have no verified TMDB person ID.
                 else if (movie.actor && movie.actor.length > 0 && movie.actor[0] !== "") {
-                    actorsHTML = movie.actor.map(actor => 
-                        `<a href="index.html?search=${encodeURIComponent(actor)}" class="actor-tag">${actor}</a>`
-                    ).join('');
+                    actorsHTML = `
+                        <div class="actor-name-list" role="list" aria-label="Danh sách diễn viên">
+                            ${movie.actor.map(actor => `<span class="actor-name-tag" role="listitem">${escapeHTML(actor)}</span>`).join('')}
+                        </div>
+                    `;
                 }
 
                 // Đạo diễn: OPhim trước, fallback sang KKPhim nếu OPhim trống

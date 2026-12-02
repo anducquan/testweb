@@ -98,6 +98,24 @@ h2.section-title { border-left: 5px solid var(--primary-color); padding-left: 10
 .movie-row::-webkit-scrollbar { height: 6px; }
 .movie-row::-webkit-scrollbar-track { background: transparent; }
 .movie-row::-webkit-scrollbar-thumb { background: #555; border-radius: 10px; }
+.trending-card .movie-poster-container { isolation: isolate; }
+.trending-rank {
+    position: absolute;
+    top: 8px;
+    left: 7px;
+    z-index: 3;
+    padding: 5px 7px;
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 6px;
+    background: linear-gradient(110deg, #e50914, #8b0710);
+    color: #fff;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.4);
+}
+.trending-card .movie-poster { transition: transform 0.4s ease; }
+.trending-card:hover .movie-poster { transform: scale(1.045); }
 
 .movie-card { background: var(--card-bg); border-radius: 8px; overflow: hidden; transition: transform 0.3s; cursor: pointer; flex: 0 0 auto; width: 160px; position: relative; }
 .movie-card:hover { transform: scale(1.05); z-index: 10; box-shadow: 0 0 15px rgba(0,0,0,0.8);}
