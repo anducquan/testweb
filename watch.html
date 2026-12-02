@@ -4,9 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Đang xem phim</title>
+    <script src="sync-queue.js"></script>
     <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.jsdelivr.net/npm/artplayer/dist/artplayer.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/artplayer@5.4.0/dist/artplayer.js" integrity="sha384-w5IjjTXa5FVlGgCubBLyhTG2jrrNp7ktdnxNNUdVZuYwpQ5OqIab8c1gjKDD3+uO" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js" integrity="sha384-p9vgU/7IYJWd3I4STrtqxqR/2cAQlhIX7D/HrTnIMEjjcUox165b7se7sxmm3zDg" crossorigin="anonymous"></script>
     <style>
         body, html { margin: 0; padding: 0; width: 100%; height: 100dvh; background: radial-gradient(ellipse at 50% 0%, #17131a, #050506 62%); overflow: hidden; }
         .artplayer-app { position: absolute; top: 0; bottom: 0; left: 0; right: 0; width: 100%; height: 100%; padding-bottom: env(safe-area-inset-bottom); z-index: 1;}
@@ -78,8 +79,18 @@
 
     <script>
         const urlParams = new URLSearchParams(window.location.search);
-        let videoUrl = decodeURIComponent(urlParams.get('url'));
-        let slug = urlParams.get('slug'); 
+        const requestedVideoUrl = urlParams.get('url') || '';
+        let videoUrl = '';
+        try {
+            const parsedVideoUrl = new URL(requestedVideoUrl, window.location.href);
+            if (parsedVideoUrl.protocol === 'https:' ||
+                (parsedVideoUrl.protocol === 'http:' && parsedVideoUrl.origin === window.location.origin)) {
+                videoUrl = parsedVideoUrl.href;
+            }
+        } catch (error) {
+            console.warn('Nguồn phát có URL không hợp lệ.');
+        }
+        const slug = urlParams.get('slug') || '';
         let loadApiIntroRange = null;
 
         // Hàm mở/đóng panel + overlay
@@ -100,7 +111,7 @@
         // Fix lỗi ấn nút back bị chuyển qua lại giữa các tập đã xem
         const backBtn = document.getElementById('backBtn');
         if (slug) {
-            backBtn.href = `detail.html?slug=${slug}`;
+            backBtn.href = `detail.html?slug=${encodeURIComponent(slug)}`;
         } else {
             backBtn.href = 'index.html';
         }
@@ -328,8 +339,9 @@
 
             if (slug) {
                 // ================= GỌI API ĐỂ LÀM DANH SÁCH TẬP & CHUYỂN TẬP =================
-                const pOphim = fetch(`https://ophim1.com/v1/api/phim/${slug}`).then(r => r.json());
-                const pKkphim = fetch(`https://phimapi.com/phim/${slug}`).then(r => r.json());
+                const encodedSlug = encodeURIComponent(slug);
+                const pOphim = fetch(`https://ophim1.com/v1/api/phim/${encodedSlug}`).then(r => r.json());
+                const pKkphim = fetch(`https://phimapi.com/phim/${encodedSlug}`).then(r => r.json());
 
                 Promise.allSettled([pOphim, pKkphim]).then(async results => {
                     // Trích xuất năm của phim trên OPhim để làm chuẩn
@@ -353,7 +365,7 @@
                             altSlug = `${slug}-${ophimYear}`;
                         }
                         if (altSlug) {
-                            const altRes = await fetch(`https://phimapi.com/phim/${altSlug}`).then(r => r.json()).catch(() => null);
+                            const altRes = await fetch(`https://phimapi.com/phim/${encodeURIComponent(altSlug)}`).then(r => r.json()).catch(() => null);
                             if (altRes && (altRes.status === 'success' || altRes.status === true)) {
                                 let y2 = altRes.movie?.year || altRes.data?.item?.year;
                                 if (!y2 || Math.abs(Number(ophimYear) - Number(y2)) <= 1) {
@@ -444,6 +456,62 @@
                             label: sv.server_name.includes('OPhim') ? 'SV1' : sv.server_name.includes('KKPhim') ? 'SV2' : sv.server_name.split(' - ')[0],
                             server: sv
                         }));
+                        let activeProgressState = null;
+                        let activePlaybackState = null;
+
+                        function saveActiveProgress(syncNow) {
+                            if (!activeProgressState) return;
+                            const currentTime = Math.floor(Number(art.currentTime) || 0);
+                            if (currentTime <= 0) return;
+
+                            const progressData = JSON.parse(localStorage.getItem('videoProgress')) || {};
+                            progressData[activeProgressState.slug] = {
+                                time: currentTime,
+                                epNum: activeProgressState.epNum
+                            };
+                            localStorage.setItem('videoProgress', JSON.stringify(progressData));
+
+                            if (syncNow && currentTime !== activeProgressState.lastSyncedPosition && window.syncToCloud) {
+                                window.syncToCloud('videoProgress', progressData, [{ id: activeProgressState.slug }]);
+                                activeProgressState.lastSyncedPosition = currentTime;
+                            }
+                        }
+
+                        art.on('video:timeupdate', () => {
+                            if (!activeProgressState) return;
+                            const currentTime = Math.floor(Number(art.currentTime) || 0);
+                            if (currentTime <= 0) return;
+
+                            if (currentTime % 5 === 0 && currentTime !== activeProgressState.lastLocalPosition) {
+                                saveActiveProgress(false);
+                                activeProgressState.lastLocalPosition = currentTime;
+                            }
+                            if (Math.abs(currentTime - activeProgressState.lastSyncedPosition) >= 15) {
+                                saveActiveProgress(true);
+                            }
+                        });
+                        art.on('video:pause', () => saveActiveProgress(true));
+                        window.addEventListener('pagehide', () => saveActiveProgress(true));
+                        art.on('video:play', () => {
+                            if (!activePlaybackState) return;
+                            const history = JSON.parse(localStorage.getItem('watchHistory')) || {};
+                            const existing = history[activePlaybackState.slug] || {};
+                            history[activePlaybackState.slug] = {
+                                name: existing.name || movieMeta.name || activePlaybackState.slug,
+                                thumb: existing.thumb || movieMeta.thumb || '',
+                                year: existing.year || movieMeta.year || '',
+                                epName: activePlaybackState.epName,
+                                time: Date.now(),
+                                url: activePlaybackState.url,
+                                server: activePlaybackState.server,
+                                epCurrent: movieMeta.epCurrent || existing.epCurrent || '',
+                                epTotal: movieMeta.epTotal || existing.epTotal || ''
+                            };
+                            localStorage.setItem('watchHistory', JSON.stringify(history));
+                            if (window.syncToCloud) {
+                                window.syncToCloud('watchHistory', history, [{ id: activePlaybackState.slug }]);
+                            }
+                        });
 
                         // Tìm server đang active (chứa tập đang xem)
                         let activeSvIdx = 0;
@@ -454,15 +522,15 @@
                         function renderPanelEps(svIdx) {
                             const sv = serverGroups[svIdx].server;
                             epListContainer.innerHTML = '';
-                            let hasNextEp = false, nextEpUrl = '', nextEpName = '';
+                            let hasNextEp = false, nextEpUrl = '';
 
                             sv.server_data.forEach((ep, index) => {
                                 const isActive = (ep.link_m3u8 === videoUrl);
                                 const activeClass = isActive ? 'active' : '';
-                                const epUrl = `watch.html?url=${encodeURIComponent(ep.link_m3u8)}&slug=${slug}&server=${encodeURIComponent(sv.server_name)}`;
+                                const epUrl = `watch.html?url=${encodeURIComponent(ep.link_m3u8)}&slug=${encodeURIComponent(slug)}&server=${encodeURIComponent(sv.server_name)}`;
 
                                 if (isActive) {
-                                    const epName = ep.name;
+                                    const epName = String(ep.name || 'Tập phim');
                                     // Chuẩn hóa số tập để so sánh đúng khi đổi server
                                     const epNum = epName.replace(/^Tập\s*/i, '').trim();
                                     let progressData = JSON.parse(localStorage.getItem('videoProgress')) || {};
@@ -473,6 +541,19 @@
                                         const oldName = progressData[slug].epName || '';
                                         progressData[slug] = { time: progressData[slug].time, epNum: oldName.replace(/^Tập\s*/i, '').trim() };
                                     }
+                                    activeProgressState = {
+                                        slug,
+                                        epNum,
+                                        lastLocalPosition: -1,
+                                        lastSyncedPosition: Number(progressData[slug] && progressData[slug].time) || 0
+                                    };
+                                    const episodeTitle = (epName.startsWith('Tập') || epName === 'Full') ? epName : 'Tập ' + epName;
+                                    activePlaybackState = {
+                                        slug,
+                                        epName: `[${sv.server_name}] ${episodeTitle}`,
+                                        url: ep.link_m3u8,
+                                        server: sv.server_name
+                                    };
 
                                     if (progressData[slug] && progressData[slug].time > 0 && progressData[slug].epNum === epNum) {
                                         art.once('video:loadedmetadata', () => {
@@ -482,47 +563,21 @@
                                         if (art.video.readyState >= 1) art.currentTime = progressData[slug].time;
                                     }
 
-                                    art.on('video:timeupdate', () => {
-                                        let currentTime = Math.floor(art.currentTime);
-                                        if (currentTime % 5 === 0 && currentTime > 0) {
-                                            progressData[slug] = { time: currentTime, epNum: epNum };
-                                            localStorage.setItem('videoProgress', JSON.stringify(progressData));
-                                            if (currentTime % 15 === 0 && window.syncToCloud) window.syncToCloud('videoProgress', progressData);
-                                        }
-                                    });
-
-                                    // Ghi lịch sử từ watch.html (với ảnh và thông tin đầy đủ)
-                                    art.once('video:play', () => {
-                                        let history = JSON.parse(localStorage.getItem('watchHistory')) || {};
-                                        const epTitle = (ep.name.startsWith('Tập') || ep.name === 'Full') ? ep.name : 'Tập ' + ep.name;
-                                        const eName = `[${sv.server_name}] ${epTitle}`;
-                                        if (!history[slug] || history[slug].epName !== eName) {
-                                            const existing = history[slug] || {};
-                                            history[slug] = {
-                                                name: existing.name || movieMeta.name || slug,
-                                                thumb: existing.thumb || movieMeta.thumb || '',
-                                                year: existing.year || movieMeta.year || '',
-                                                epName: eName, time: Date.now(),
-                                                url: ep.link_m3u8, server: sv.server_name,
-                                                epCurrent: movieMeta.epCurrent || existing.epCurrent || '',
-                                                epTotal: movieMeta.epTotal || existing.epTotal || ''
-                                            };
-                                            localStorage.setItem('watchHistory', JSON.stringify(history));
-                                            if (window.syncToCloud) window.syncToCloud('watchHistory', history);
-                                        }
-                                    });
-
                                     // Tập tiếp theo
                                     if (index < sv.server_data.length - 1) {
                                         hasNextEp = true;
                                         const nextEp = sv.server_data[index + 1];
-                                        nextEpName = nextEp.name;
-                                        nextEpUrl = `watch.html?url=${encodeURIComponent(nextEp.link_m3u8)}&slug=${slug}&server=${encodeURIComponent(sv.server_name)}`;
+                                        nextEpUrl = `watch.html?url=${encodeURIComponent(nextEp.link_m3u8)}&slug=${encodeURIComponent(slug)}&server=${encodeURIComponent(sv.server_name)}`;
                                     }
                                 }
 
-                                const epNameShort = ep.name.replace(/^Tập\s*/i, '');
-                                epListContainer.innerHTML += `<a href="${epUrl}" class="ep-item ${activeClass}">${epNameShort || ep.name}</a>`;
+                                const epName = String(ep.name || 'Tập phim');
+                                const epNameShort = epName.replace(/^Tập\s*/i, '');
+                                const episodeLink = document.createElement('a');
+                                episodeLink.href = epUrl;
+                                episodeLink.className = `ep-item${activeClass ? ` ${activeClass}` : ''}`;
+                                episodeLink.textContent = epNameShort || epName;
+                                epListContainer.appendChild(episodeLink);
                             });
 
                             // Scroll đến tập đang active
@@ -536,16 +591,16 @@
                                 art.controls.add({
                                     position: 'right',
                                     html: '<div style="display:flex;align-items:center;padding:0 10px;cursor:pointer;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px;"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg></div>',
-                                    tooltip: 'Tập tiếp theo: ' + nextEpName,
+                                    tooltip: 'Tập tiếp theo',
                                     click: function () { window.location.href = nextEpUrl; }
                                 });
                                 art.setting.add({
                                     html: 'Chuyển Tập Tiếp Theo',
-                                    icon: '⏭️', tooltip: nextEpName,
+                                    icon: '⏭️', tooltip: 'Chuyển sang tập tiếp theo',
                                     click: function () { window.location.href = nextEpUrl; }
                                 });
                                 art.on('video:ended', () => {
-                                    art.notice.show = 'Đang tự động chuyển ' + nextEpName + '...';
+                                    art.notice.show = 'Đang tự động chuyển tập tiếp theo...';
                                     setTimeout(() => { window.location.href = nextEpUrl; }, 3000);
                                 });
                             }
@@ -575,7 +630,7 @@
                                     if (found) matchEp = found;
                                 }
                                 
-                                const newUrl = `watch.html?url=${encodeURIComponent(matchEp.link_m3u8)}&slug=${slug}&server=${encodeURIComponent(newSv.server_name)}`;
+                                const newUrl = `watch.html?url=${encodeURIComponent(matchEp.link_m3u8)}&slug=${encodeURIComponent(slug)}&server=${encodeURIComponent(newSv.server_name)}`;
                                 window.location.href = newUrl;
                             });
                             panelServerTabs.appendChild(tab);
@@ -592,6 +647,6 @@
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-    <script src="auth.js?v=20261201-safari-proxy"></script>
+    <script src="auth.js?v=20261202-merge-sync"></script>
 </body>
 </html>

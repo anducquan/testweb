@@ -168,12 +168,33 @@
         const TMDB_IMG_POSTER = 'https://image.tmdb.org/t/p/w342';
 
         const params = new URLSearchParams(window.location.search);
-        const tmdbId = params.get('tmdb_id');
+        const requestedTmdbId = params.get('tmdb_id') || '';
+        const tmdbId = /^\d+$/.test(requestedTmdbId) ? requestedTmdbId : '';
         const nameFromUrl = params.get('name') || '';
-        const imgFromUrl = params.get('img') || '';
 
         let allFilms = [];
         let currentFilter = 'all';
+
+        function escapeHTML(value) {
+            return String(value == null ? '' : value).replace(/[&<>"']/g, char => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            })[char]);
+        }
+
+        function tmdbImage(path, baseUrl, fallback) {
+            if (!path) return fallback;
+            const imageUrl = `${baseUrl}${encodeURIComponent(String(path).replace(/^\/+/, ''))}`;
+            try {
+                const url = new URL(imageUrl);
+                return url.protocol === 'https:' && url.hostname === 'image.tmdb.org' ? url.href : fallback;
+            } catch (error) {
+                return fallback;
+            }
+        }
 
         async function loadActorPage() {
             if (!tmdbId) {
@@ -200,13 +221,15 @@
                     }
                 }
 
-                const avatarUrl = personRes.profile_path 
-                    ? `${TMDB_IMG}${personRes.profile_path}` 
-                    : (imgFromUrl || 'https://via.placeholder.com/200x200?text=No+Image');
+                const avatarUrl = tmdbImage(
+                    personRes.profile_path,
+                    TMDB_IMG,
+                    'https://via.placeholder.com/200x200?text=No+Image'
+                );
 
                 const bio = personRes.biography || '';
                 const bioHtml = bio 
-                    ? `<div class="actor-bio" id="bioParagraph">${bio}</div>
+                    ? `<div class="actor-bio" id="bioParagraph">${escapeHTML(bio).replace(/\r?\n/g, '<br>')}</div>
                        ${bio.length > 200 ? '<span class="bio-toggle" onclick="toggleBio()">▼ Xem thêm</span>' : ''}`
                     : '<p style="color:#666; font-size:13px;">Chưa có tiểu sử.</p>';
 
@@ -224,10 +247,10 @@
                         <a href="javascript:history.back()" style="color:#aaa; font-size:14px;">← Quay lại</a>
                     </div>
                     <div class="actor-profile">
-                        <img src="${avatarUrl}" class="actor-avatar" alt="${displayName}" onerror="this.src='https://via.placeholder.com/200x200?text=No+Image'">
+                        <img src="${escapeHTML(avatarUrl)}" class="actor-avatar" alt="${escapeHTML(displayName)}" onerror="this.src='https://via.placeholder.com/200x200?text=No+Image'">
                         <div class="actor-info" style="flex:1; min-width:250px;">
-                            <h1>${displayName}</h1>
-                            ${personRes.birthday ? `<div style="color:#aaa; font-size:13px; margin-bottom:10px;">🎂 ${personRes.birthday}${personRes.place_of_birth ? ' · ' + personRes.place_of_birth : ''}</div>` : ''}
+                            <h1>${escapeHTML(displayName)}</h1>
+                            ${personRes.birthday ? `<div style="color:#aaa; font-size:13px; margin-bottom:10px;">🎂 ${escapeHTML(personRes.birthday)}${personRes.place_of_birth ? ' · ' + escapeHTML(personRes.place_of_birth) : ''}</div>` : ''}
                             ${bioHtml}
                         </div>
                     </div>
@@ -270,6 +293,14 @@
             const grid = document.getElementById('filmGrid');
             if (!grid) return;
 
+            if (!grid.dataset.clickBound) {
+                grid.addEventListener('click', event => {
+                    const card = event.target.closest('.film-card');
+                    if (card && grid.contains(card)) openFilm(card.dataset.title, card);
+                });
+                grid.dataset.clickBound = 'true';
+            }
+
             const filtered = type === 'all' ? allFilms : allFilms.filter(f => f.media_type === type);
 
             if (filtered.length === 0) {
@@ -280,43 +311,46 @@
             grid.innerHTML = filtered.map(film => {
                 const title = film.name || film.title || 'N/A';
                 const year = (film.first_air_date || film.release_date || '').split('-')[0];
-                const poster = film.poster_path 
-                    ? `${TMDB_IMG_POSTER}${film.poster_path}` 
-                    : 'https://via.placeholder.com/150x225?text=No+Image';
+                const poster = tmdbImage(
+                    film.poster_path,
+                    TMDB_IMG_POSTER,
+                    'https://via.placeholder.com/150x225?text=No+Image'
+                );
                 const badge = film.media_type === 'tv' ? 'Phim bộ' : 'Phim lẻ';
                 const role = film.character || '';
 
                 return `
-                    <div class="film-card" onclick="openFilm('${encodeURIComponent(title)}', this)" title="${title}">
+                    <div class="film-card" data-title="${escapeHTML(title)}" title="${escapeHTML(title)}">
                         <div class="loading-overlay" style="display:none; position:absolute; inset:0; background:rgba(0,0,0,0.7); z-index:10; align-items:center; justify-content:center; color:white; font-size:12px; font-weight:bold;">Đang mở...</div>
                         <span class="media-badge">${badge}</span>
-                        <img src="${poster}" alt="${title}" loading="lazy" onerror="this.src='https://via.placeholder.com/150x225?text=No+Image'">
+                        <img src="${escapeHTML(poster)}" alt="${escapeHTML(title)}" loading="lazy" onerror="this.src='https://via.placeholder.com/150x225?text=No+Image'">
                         <div class="film-card-info">
-                            <div class="film-card-title">${title}</div>
-                            <div class="film-card-year">${year || 'N/A'}</div>
-                            ${role ? `<div class="film-card-role">vai: ${role}</div>` : ''}
+                            <div class="film-card-title">${escapeHTML(title)}</div>
+                            <div class="film-card-year">${escapeHTML(year || 'N/A')}</div>
+                            ${role ? `<div class="film-card-role">vai: ${escapeHTML(role)}</div>` : ''}
                         </div>
                     </div>
                 `;
             }).join('');
         }
 
-        async function openFilm(encodedTitle, element) {
+        async function openFilm(title, element) {
             const overlay = element.querySelector('.loading-overlay');
             if (overlay) overlay.style.display = 'flex';
             
             try {
+                const encodedTitle = encodeURIComponent(title);
                 const res = await fetch(`https://ophim1.com/v1/api/tim-kiem?keyword=${encodedTitle}`);
                 const data = await res.json();
                 if (data && data.data && data.data.items && data.data.items.length > 0) {
                     const movie = data.data.items[0];
-                    window.location.href = `detail.html?slug=${movie.slug}`;
+                    window.location.href = `detail.html?slug=${encodeURIComponent(movie.slug)}`;
                 } else {
-                    window.location.href = `index.html?search=${encodedTitle}`;
+                    window.location.href = `index.html?search=${encodeURIComponent(title)}`;
                 }
             } catch (err) {
                 console.error(err);
-                window.location.href = `index.html?search=${encodedTitle}`;
+                window.location.href = `index.html?search=${encodeURIComponent(title)}`;
             }
         }
 
@@ -326,6 +360,6 @@
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-    <script src="auth.js?v=20261201-safari-proxy"></script>
+    <script src="auth.js?v=20261202-merge-sync"></script>
 </body>
 </html>

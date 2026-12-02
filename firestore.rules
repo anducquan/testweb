@@ -1,0 +1,53 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownsUserDocument(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function validSyncDocument(data) {
+      return data.keys().hasOnly([
+          'savedMovies',
+          'watchHistory',
+          'videoProgress',
+          'syncMeta',
+          'syncVersion'
+        ])
+        && data.keys().hasAll([
+          'savedMovies',
+          'watchHistory',
+          'videoProgress',
+          'syncMeta',
+          'syncVersion'
+        ])
+        && data.syncVersion == 1
+        && data.savedMovies is map
+        && data.watchHistory is map
+        && data.videoProgress is map
+        && data.syncMeta is map
+        && data.syncMeta.keys().hasOnly([
+          'version',
+          'savedMovies',
+          'watchHistory',
+          'videoProgress'
+        ])
+        && data.syncMeta.keys().hasAll([
+          'version',
+          'savedMovies',
+          'watchHistory',
+          'videoProgress'
+        ])
+        && data.syncMeta.version == 1
+        && data.syncMeta.savedMovies is map
+        && data.syncMeta.watchHistory is map
+        && data.syncMeta.videoProgress is map;
+    }
+
+    match /users/{userId} {
+      allow read: if ownsUserDocument(userId);
+      allow create, update: if ownsUserDocument(userId)
+        && validSyncDocument(request.resource.data);
+      allow delete: if false;
+    }
+  }
+}

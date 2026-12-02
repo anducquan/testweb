@@ -1,6 +1,7 @@
 # Loại bỏ file debug/test tạm thời
 *.json
 !package.json
+!firebase.json
 !vercel.json
 
 # OS files

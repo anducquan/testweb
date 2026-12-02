@@ -4,9 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tủ Phim Của Tôi</title>
+    <script src="sync-queue.js"></script>
     <link rel="stylesheet" href="style.css">
     
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU" crossorigin="anonymous"></script>
 
     <style>
         .header-links a { color: white; margin-left: 20px; font-weight: bold; text-decoration: none;}
@@ -93,6 +94,35 @@
 
     <script>
         const savedGrid = document.getElementById('savedGrid');
+
+        function safeImageUrl(value) {
+            const fallback = 'https://via.placeholder.com/160x240?text=No+Image';
+            if (!value) return fallback;
+            try {
+                const url = new URL(String(value || ''), window.location.href);
+                if (url.protocol === 'https:' || (url.protocol === 'http:' && url.origin === window.location.origin)) {
+                    return url.href;
+                }
+            } catch (error) {
+                console.warn('Bỏ qua URL ảnh không hợp lệ.');
+            }
+            return fallback;
+        }
+
+        function getEpisodeBadgeText(movie) {
+            if (!movie.epCurrent) return '';
+            const current = String(movie.epCurrent);
+            const total = String(movie.epTotal || '?');
+            const match = current.match(/Tập (\d+)/i);
+            const currentNum = match ? match[1] : current;
+            if (current.toLowerCase().includes('full') || current.toLowerCase().includes('hoàn tất')) {
+                return total !== '?' && total !== '' && total !== '0' ? `${total}/${total}` : 'Full';
+            }
+            if (total === '?' || total === '' || total === '0') {
+                return /^\d+$/.test(currentNum) ? `${currentNum} Tập` : current;
+            }
+            return `${currentNum}/${total}`;
+        }
         
         // ================= HIỂN THỊ TỦ PHIM =================
         function loadSavedMovies() {
@@ -103,38 +133,56 @@
 
             slugs.reverse().forEach(slug => {
                 const movie = savedMovies[slug];
-                let epBadgeHTML = '';
-                if (movie.epCurrent) {
-                    let current = movie.epCurrent;
-                    let total = movie.epTotal || '?';
-                    let match = current.match(/Tập (\d+)/i);
-                    let currentNum = match ? match[1] : current;
-                    if (current.toLowerCase().includes('full') || current.toLowerCase().includes('hoàn tất')) {
-                        epBadgeHTML = `<div class="ep-badge">${total !== '?' && total !== '' && total !== '0' ? total + '/' + total : 'Full'}</div>`;
-                    } else {
-                        if (total === '?' || total === '' || total === '0') {
-                            if (/^\d+$/.test(currentNum)) epBadgeHTML = `<div class="ep-badge">${currentNum} Tập</div>`;
-                            else epBadgeHTML = `<div class="ep-badge">${current}</div>`;
-                        } else {
-                            epBadgeHTML = `<div class="ep-badge">${currentNum}/${total}</div>`;
-                        }
-                    }
+                if (!movie || typeof movie !== 'object') return;
+
+                const card = document.createElement('div');
+                card.className = 'movie-card';
+
+                const deleteButton = document.createElement('button');
+                deleteButton.className = 'delete-btn';
+                deleteButton.type = 'button';
+                deleteButton.textContent = '✕';
+                deleteButton.addEventListener('click', () => window.deleteMovie(slug));
+                card.appendChild(deleteButton);
+
+                const link = document.createElement('a');
+                link.href = `detail.html?slug=${encodeURIComponent(slug)}`;
+                link.style.textDecoration = 'none';
+                link.style.color = 'inherit';
+                link.style.display = 'block';
+
+                const posterContainer = document.createElement('div');
+                posterContainer.className = 'movie-poster-container';
+                posterContainer.style.position = 'relative';
+
+                const badgeText = getEpisodeBadgeText(movie);
+                if (badgeText) {
+                    const badge = document.createElement('div');
+                    badge.className = 'ep-badge';
+                    badge.textContent = badgeText;
+                    posterContainer.appendChild(badge);
                 }
 
-                savedGrid.innerHTML += `
-                    <div class="movie-card">
-                        <button class="delete-btn" onclick="deleteMovie('${slug}')">✕</button>
-                        <a href="detail.html?slug=${slug}" style="text-decoration: none; color: inherit; display: block;">
-                            <div class="movie-poster-container" style="position: relative;">
-                                ${epBadgeHTML}
-                                <img src="${movie.thumb}" class="movie-poster" onerror="this.src='https://via.placeholder.com/160x240?text=No+Image'">
-                            </div>
-                            <div class="movie-info">
-                                <div class="movie-title">${movie.name}</div>
-                            </div>
-                        </a>
-                    </div>
-                `;
+                const poster = document.createElement('img');
+                poster.src = safeImageUrl(movie.thumb);
+                poster.alt = String(movie.name || '');
+                poster.className = 'movie-poster';
+                poster.onerror = () => {
+                    poster.onerror = null;
+                    poster.src = 'https://via.placeholder.com/160x240?text=No+Image';
+                };
+                posterContainer.appendChild(poster);
+                link.appendChild(posterContainer);
+
+                const info = document.createElement('div');
+                info.className = 'movie-info';
+                const title = document.createElement('div');
+                title.className = 'movie-title';
+                title.textContent = String(movie.name || '');
+                info.appendChild(title);
+                link.appendChild(info);
+                card.appendChild(link);
+                savedGrid.appendChild(card);
             });
         }
 
@@ -143,7 +191,7 @@
                 let saved = JSON.parse(localStorage.getItem('savedMovies')) || {};
                 delete saved[slug]; 
                 localStorage.setItem('savedMovies', JSON.stringify(saved));
-                if (window.syncToCloud) window.syncToCloud('savedMovies', saved);
+                if (window.syncToCloud) window.syncToCloud('savedMovies', saved, [{ id: slug, deleted: true }]);
                 loadSavedMovies(); 
             }
         };
@@ -157,7 +205,11 @@
             const sSlugs = Object.keys(saved).join(',');
             const hItems = Object.keys(history).map(slug => {
                 let ep = history[slug].epName ? history[slug].epName.replace('Tập ', '').replace('Full', 'F').trim() : '';
-                return `${slug}:${ep}:${progress[slug] || 0}`;
+                const savedProgress = progress[slug];
+                const position = savedProgress && typeof savedProgress === 'object'
+                    ? savedProgress.time || 0
+                    : savedProgress || 0;
+                return `${slug}:${ep}:${position}`;
             }).join(',');
 
             const code = `${sSlugs}*${hItems}`;
@@ -220,17 +272,23 @@
                     let currentSaved = JSON.parse(localStorage.getItem('savedMovies')) || {};
                     let currentHist = JSON.parse(localStorage.getItem('watchHistory')) || {};
                     let currentProg = JSON.parse(localStorage.getItem('videoProgress')) || {};
+                    const importedSavedSlugs = [];
+                    const importedHistorySlugs = [];
+                    const importedProgressSlugs = [];
+                    const importedSavedItems = {};
+                    const importedHistoryItems = {};
+                    const importedProgressItems = {};
 
                     async function getMovieInfo(slug) {
                         try {
-                            const res = await fetch(`https://ophim1.com/v1/api/phim/${slug}`);
+                            const res = await fetch(`https://ophim1.com/v1/api/phim/${encodeURIComponent(slug)}`);
                             const data = await res.json();
                             if(data.status === 'success' && data.data && data.data.item) {
                                 const m = data.data.item;
                                 const imgDomain = data.data.APP_DOMAIN_CDN_IMAGE || 'https://img.ophim.live';
-                                let posterUrl = m.thumb_url || m.poster_url;
+                                let posterUrl = String(m.thumb_url || m.poster_url || '');
                                 if (posterUrl && !posterUrl.startsWith('http')) posterUrl = `${imgDomain}/uploads/movies/${posterUrl}`;
-                                return { name: m.name, thumb: posterUrl, year: m.year };
+                                return { name: m.name, thumb: safeImageUrl(posterUrl), year: m.year };
                             }
                         } catch(e) {} return null;
                     }
@@ -238,7 +296,11 @@
                     for(let slug of savedSlugs) {
                         if(slug && !currentSaved[slug]) {
                             const info = await getMovieInfo(slug);
-                            if(info) currentSaved[slug] = info;
+                            if(info) {
+                                currentSaved[slug] = info;
+                                importedSavedSlugs.push(slug);
+                                importedSavedItems[slug] = info;
+                            }
                         }
                     }
 
@@ -249,20 +311,38 @@
                                 const info = currentSaved[slug] || await getMovieInfo(slug);
                                 if(info) {
                                     currentHist[slug] = { name: info.name, thumb: info.thumb, year: info.year, epName: ep === 'F' ? 'Full' : (ep ? 'Tập ' + ep : 'Tập ?'), time: Date.now() };
-                                    if (parseInt(p) > 0) currentProg[slug] = parseInt(p);
+                                    importedHistorySlugs.push(slug);
+                                    importedHistoryItems[slug] = currentHist[slug];
+                                    if (parseInt(p) > 0) {
+                                        currentProg[slug] = parseInt(p);
+                                        importedProgressSlugs.push(slug);
+                                        importedProgressItems[slug] = currentProg[slug];
+                                    }
                                 }
                             }
                         }
                     }
 
-                    localStorage.setItem('savedMovies', JSON.stringify(currentSaved));
-                    localStorage.setItem('watchHistory', JSON.stringify(currentHist));
-                    localStorage.setItem('videoProgress', JSON.stringify(currentProg));
+                    const latestSaved = JSON.parse(localStorage.getItem('savedMovies')) || {};
+                    const latestHistory = JSON.parse(localStorage.getItem('watchHistory')) || {};
+                    const latestProgress = JSON.parse(localStorage.getItem('videoProgress')) || {};
+                    const appliedSavedSlugs = [];
+                    importedSavedSlugs.forEach(slug => {
+                        if (latestSaved[slug]) return;
+                        latestSaved[slug] = importedSavedItems[slug];
+                        appliedSavedSlugs.push(slug);
+                    });
+                    importedHistorySlugs.forEach(slug => { latestHistory[slug] = importedHistoryItems[slug]; });
+                    importedProgressSlugs.forEach(slug => { latestProgress[slug] = importedProgressItems[slug]; });
+
+                    localStorage.setItem('savedMovies', JSON.stringify(latestSaved));
+                    localStorage.setItem('watchHistory', JSON.stringify(latestHistory));
+                    localStorage.setItem('videoProgress', JSON.stringify(latestProgress));
                     
                     if (window.syncToCloud) {
-                        if(Object.keys(currentSaved).length > 0) window.syncToCloud('savedMovies', currentSaved);
-                        if(Object.keys(currentHist).length > 0) window.syncToCloud('watchHistory', currentHist);
-                        if(Object.keys(currentProg).length > 0) window.syncToCloud('videoProgress', currentProg);
+                        if(appliedSavedSlugs.length > 0) window.syncToCloud('savedMovies', latestSaved, appliedSavedSlugs.map(id => ({ id })));
+                        if(importedHistorySlugs.length > 0) window.syncToCloud('watchHistory', latestHistory, importedHistorySlugs.map(id => ({ id })));
+                        if(importedProgressSlugs.length > 0) window.syncToCloud('videoProgress', latestProgress, importedProgressSlugs.map(id => ({ id })));
                     }
 
                     alert("🎉 Khôi phục Tủ phim & Lịch sử thành công!");
@@ -280,18 +360,18 @@
             let saved = JSON.parse(localStorage.getItem('savedMovies')) || {};
             let slugsToUpdate = Object.keys(saved).filter(slug => !saved[slug].epCurrent);
             if (slugsToUpdate.length > 0) {
-                let updated = false;
+                const updatedSlugs = [];
 
                 await Promise.all(slugsToUpdate.map(async (slug) => {
                     try {
-                        let res = await fetch(`https://ophim1.com/v1/api/phim/${slug}`);
+                        let res = await fetch(`https://ophim1.com/v1/api/phim/${encodeURIComponent(slug)}`);
                         let data = await res.json();
                         let movieObj = null;
 
                         if (data && data.status === 'success' && data.data && data.data.item) {
                             movieObj = data.data.item;
                         } else {
-                            let resKk = await fetch(`https://phimapi.com/phim/${slug}`);
+                            let resKk = await fetch(`https://phimapi.com/phim/${encodeURIComponent(slug)}`);
                             let dataKk = await resKk.json();
                             if (dataKk && (dataKk.status === true || dataKk.status === 'success')) {
                                 movieObj = dataKk.movie || (dataKk.data && dataKk.data.item);
@@ -301,19 +381,27 @@
                         if (movieObj) {
                             saved[slug].epCurrent = movieObj.episode_current || '';
                             saved[slug].epTotal = movieObj.episode_total || '';
-                            updated = true;
+                            updatedSlugs.push(slug);
                         } else {
                             saved[slug].epCurrent = '?';
-                            updated = true;
+                            updatedSlugs.push(slug);
                         }
                     } catch(e) {}
                 }));
 
-                if (updated) {
-                    localStorage.setItem('savedMovies', JSON.stringify(saved));
-                    if (window.syncToCloud) window.syncToCloud('savedMovies', saved);
-                    loadSavedMovies();
-                }
+                if (updatedSlugs.length === 0) return;
+                const latestSaved = JSON.parse(localStorage.getItem('savedMovies')) || {};
+                const appliedSlugs = [];
+                updatedSlugs.forEach(slug => {
+                    if (!latestSaved[slug] || !saved[slug]) return;
+                    latestSaved[slug].epCurrent = saved[slug].epCurrent || latestSaved[slug].epCurrent || '';
+                    latestSaved[slug].epTotal = saved[slug].epTotal || latestSaved[slug].epTotal || '';
+                    appliedSlugs.push(slug);
+                });
+                if (appliedSlugs.length === 0) return;
+                localStorage.setItem('savedMovies', JSON.stringify(latestSaved));
+                if (window.syncToCloud) window.syncToCloud('savedMovies', latestSaved, appliedSlugs.map(id => ({ id })));
+                loadSavedMovies();
             }
         };
 
@@ -324,7 +412,7 @@
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-    <script src="auth.js?v=20261201-safari-proxy"></script>
+    <script src="auth.js?v=20261202-merge-sync"></script>
 </body>
 
 </html>

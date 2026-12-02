@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Web Phim Chill</title>
+    <script src="sync-queue.js"></script>
     <link rel="stylesheet" href="style.css">
     <style>
         #filterBar { display: none; position: sticky; top: 74px; z-index: 800; }
@@ -847,7 +848,7 @@
             const slugsToUpdate = Object.keys(history).filter(slug => needFix(history[slug]));
             if (slugsToUpdate.length === 0) return;
 
-            let updated = false;
+            const updatedSlugs = [];
             await Promise.all(slugsToUpdate.map(async (slug) => {
                 try {
                     let movieObj = null, imgDomain = 'https://img.ophim.live';
@@ -874,17 +875,31 @@
                         if (!h.thumb) h.thumb = normalizeImg(movieObj.thumb_url || movieObj.poster_url, imgDomain);
                         h.epCurrent = movieObj.episode_current || h.epCurrent || '';
                         h.epTotal = movieObj.episode_total || h.epTotal || '';
-                        updated = true;
+                        updatedSlugs.push(slug);
                     } else if (!h.epCurrent) {
                         h.epCurrent = '?';
-                        updated = true;
+                        updatedSlugs.push(slug);
                     }
                 } catch (e) {}
             }));
 
-            if (updated) {
-                localStorage.setItem('watchHistory', JSON.stringify(history));
-                if (window.syncToCloud) window.syncToCloud('watchHistory', history);
+            if (updatedSlugs.length > 0) {
+                const latestHistory = readJSON('watchHistory', {});
+                const appliedSlugs = [];
+                updatedSlugs.forEach(slug => {
+                    if (!latestHistory[slug] || !history[slug]) return;
+                    const latest = latestHistory[slug];
+                    const enriched = history[slug];
+                    if (!latest.name || /^Server \d/i.test(latest.name)) latest.name = enriched.name || latest.name;
+                    if (!latest.year) latest.year = enriched.year || '';
+                    if (!latest.thumb) latest.thumb = enriched.thumb || '';
+                    latest.epCurrent = enriched.epCurrent || latest.epCurrent || '';
+                    latest.epTotal = enriched.epTotal || latest.epTotal || '';
+                    appliedSlugs.push(slug);
+                });
+                if (appliedSlugs.length === 0) return;
+                localStorage.setItem('watchHistory', JSON.stringify(latestHistory));
+                if (window.syncToCloud) window.syncToCloud('watchHistory', latestHistory, appliedSlugs.map(id => ({ id })));
                 loadHistory();
             }
         };
@@ -895,7 +910,7 @@
             let history = readJSON('watchHistory', {});
             delete history[slug];
             localStorage.setItem('watchHistory', JSON.stringify(history));
-            if (window.syncToCloud) window.syncToCloud('watchHistory', history);
+            if (window.syncToCloud) window.syncToCloud('watchHistory', history, [{ id: slug, deleted: true }]);
             loadHistory();
         };
 
@@ -1329,7 +1344,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-    <script defer src="auth.js?v=20261201-safari-proxy"></script>
+    <script defer src="auth.js?v=20261202-merge-sync"></script>
 </body>
 
 </html>

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Chi tiết phim</title>
+    <script src="sync-queue.js"></script>
     <link rel="stylesheet" href="style.css">
     <style>
         .header-links a { color: white; margin-left: 20px; font-weight: bold; text-decoration: none;}
@@ -112,6 +113,15 @@
 
         let savedMovies = JSON.parse(localStorage.getItem('savedMovies')) || {};
 
+        window.onCloudSyncDataUpdated = function(changedKeys) {
+            if (!changedKeys.includes('savedMovies')) return;
+            savedMovies = JSON.parse(localStorage.getItem('savedMovies')) || {};
+            const button = document.getElementById('saveMovieBtn');
+            if (!button) return;
+            button.textContent = savedMovies[slug] ? '❌ Bỏ Lưu' : '❤️ Lưu Phim';
+            button.className = savedMovies[slug] ? 'save-btn saved' : 'save-btn';
+        };
+
         function escapeHTML(value) {
             return String(value == null ? '' : value).replace(/[&<>"']/g, char => ({
                 '&': '&amp;',
@@ -120,6 +130,19 @@
                 '"': '&quot;',
                 "'": '&#39;'
             })[char]);
+        }
+
+        function safeImageUrl(value, fallback) {
+            if (!value) return fallback;
+            try {
+                const url = new URL(String(value || ''), window.location.href);
+                if (url.protocol === 'https:' || (url.protocol === 'http:' && url.origin === window.location.origin)) {
+                    return url.href;
+                }
+            } catch (error) {
+                console.warn('Bỏ qua URL ảnh không hợp lệ.');
+            }
+            return fallback;
         }
 
         function normalizeTitle(value) {
@@ -133,6 +156,7 @@
             const apiKey = '5698002a4036f06fe874295cebfe66a5';
 
             async function getCast(id) {
+                if (!/^\d+$/.test(String(id))) return null;
                 const response = await fetch(`https://api.themoviedb.org/3/${mediaType}/${id}/credits?api_key=${apiKey}&language=en-US`);
                 if (!response.ok) return null;
                 const credits = await response.json();
@@ -191,8 +215,9 @@
             
             try {
                 // GỌI SONG SONG CÁC API (Phim OPhim, Phim KKPhim)
-                const pOphim = fetch(`https://ophim1.com/v1/api/phim/${slug}`).then(r => r.json());
-                const pKkphim = fetch(`https://phimapi.com/phim/${slug}`).then(r => r.json());
+                const encodedSlug = encodeURIComponent(slug);
+                const pOphim = fetch(`https://ophim1.com/v1/api/phim/${encodedSlug}`).then(r => r.json());
+                const pKkphim = fetch(`https://phimapi.com/phim/${encodedSlug}`).then(r => r.json());
 
                 let results = await Promise.allSettled([pOphim, pKkphim]);
                 
@@ -217,7 +242,7 @@
                         altSlug = `${slug}-${ophimYear}`;
                     }
                     if (altSlug) {
-                        const altRes = await fetch(`https://phimapi.com/phim/${altSlug}`).then(r => r.json()).catch(() => null);
+                        const altRes = await fetch(`https://phimapi.com/phim/${encodeURIComponent(altSlug)}`).then(r => r.json()).catch(() => null);
                         if (altRes && (altRes.status === 'success' || altRes.status === true)) {
                             // Kiểm tra an toàn: Đảm bảo cùng là 1 bộ phim bằng cách check Năm phát hành (sai số 1 năm)
                             let y2 = altRes.movie?.year || altRes.data?.item?.year;
@@ -267,7 +292,7 @@
 
                 if (!movie) return container.innerHTML = '<h2>Phim không tồn tại trên cả 2 hệ thống.</h2>';
 
-                let posterUrl = movie.thumb_url || movie.poster_url;
+                let posterUrl = String(movie.thumb_url || movie.poster_url || '');
                 if (posterUrl && !posterUrl.startsWith('http')) {
                     // Cấu trúc ảnh tuỳ server, thường KKPhim là https://phimimg.com/ + thumb_url
                     if (imgDomain.includes('phimimg')) {
@@ -276,8 +301,9 @@
                         posterUrl = `${imgDomain}/uploads/movies/${posterUrl}`;
                     }
                 }
+                posterUrl = safeImageUrl(posterUrl, 'https://via.placeholder.com/300x450?text=Loi+Anh');
 
-                const contentText = movie.content ? movie.content.replace(/(<([^>]+)>)/gi, "") : 'Đang cập nhật...';
+                const contentText = movie.content ? String(movie.content).replace(/(<([^>]+)>)/gi, "") : 'Đang cập nhật...';
                 
                 // ================= XỬ LÝ NÚT DIỄN VIÊN BẤM ĐƯỢC VÀ HÌNH ẢNH =================
                 let actorsHTML = '<span style="color:#aaa;">Đang cập nhật</span>';
@@ -301,7 +327,7 @@
                 }
                 if (!peoplesData) {
                     try {
-                        const opRes = await fetch(`https://ophim1.com/v1/api/phim/${slug}/peoples`).then(r => r.json());
+                        const opRes = await fetch(`https://ophim1.com/v1/api/phim/${encodeURIComponent(slug)}/peoples`).then(r => r.json());
                         if (opRes && opRes.data && opRes.data.peoples && opRes.data.peoples.length > 0) {
                             peoplesData = opRes.data;
                         }
@@ -314,7 +340,10 @@
                     
                     actorsHTML = '<div class="actor-list" style="display:flex; overflow-x:auto; gap:15px; padding-bottom:10px;">';
                     peoplesData.peoples.forEach(actor => {
-                        const img = actor.profile_path ? `${baseImgUrl}${actor.profile_path}` : 'https://via.placeholder.com/185x278?text=No+Image';
+                        const img = safeImageUrl(
+                            actor.profile_path ? `${baseImgUrl}${actor.profile_path}` : '',
+                            'https://via.placeholder.com/185x278?text=No+Image'
+                        );
                         const displayName = escapeHTML(actor.name || '');
                         const character = escapeHTML(actor.character || '');
                         const actorId = actor.tmdb_people_id || actor.id;
@@ -345,15 +374,15 @@
                 // Đạo diễn: OPhim trước, fallback sang KKPhim nếu OPhim trống
                 let directorsText = 'Cập nhật...';
                 if (movie.director && movie.director.length > 0 && movie.director[0] !== "") {
-                    directorsText = movie.director.join(', ');
+                    directorsText = movie.director.map(name => String(name || '')).join(', ');
                 } else if (kkphimMovie && kkphimMovie.director && kkphimMovie.director.length > 0 && kkphimMovie.director[0] !== "") {
-                    directorsText = kkphimMovie.director.join(', ');
+                    directorsText = kkphimMovie.director.map(name => String(name || '')).join(', ');
                 }
                 
                 let categoriesHTML = 'Đang cập nhật';
                 if (movie.category && movie.category.length > 0) {
                     categoriesHTML = movie.category.map(cat => 
-                        `<a href="index.html?category=the-loai/${cat.slug}&title=Phim ${encodeURIComponent(cat.name)}" class="actor-tag" style="background: rgba(229, 9, 20, 0.2); border: 1px solid #e50914;">${cat.name}</a>`
+                        `<a href="index.html?category=the-loai/${encodeURIComponent(cat.slug || '')}&title=Phim ${encodeURIComponent(cat.name || '')}" class="actor-tag" style="background: rgba(229, 9, 20, 0.2); border: 1px solid #e50914;">${escapeHTML(cat.name)}</a>`
                     ).join('');
                 }
 
@@ -382,28 +411,28 @@
                     
                     if (resumeUrl) {
                         let shortName = resumeText.includes(']') ? resumeText.split('] ')[1] : resumeText;
-                        const playUrl = `watch.html?url=${encodeURIComponent(resumeUrl)}&slug=${slug}&server=${encodeURIComponent(resumeServer)}`;
-                        resumeBtnHTML = `<a href="${playUrl}" class="save-btn" style="background: #e50914; margin-top: 10px; text-decoration: none; color: white; display: block; width: 100%; box-sizing: border-box;">▶ Xem Tiếp ${shortName}</a>`;
+                        const playUrl = `watch.html?url=${encodeURIComponent(resumeUrl)}&slug=${encodeURIComponent(slug)}&server=${encodeURIComponent(resumeServer)}`;
+                        resumeBtnHTML = `<a href="${playUrl}" class="save-btn" style="background: #e50914; margin-top: 10px; text-decoration: none; color: white; display: block; width: 100%; box-sizing: border-box;">▶ Xem Tiếp ${escapeHTML(shortName)}</a>`;
                     }
                 }
                 let epBadgeHTML = '';
                 if (movie.episode_current) {
-                    let current = movie.episode_current;
-                    let total = movie.episode_total || '?';
+                    let current = String(movie.episode_current);
+                    let total = String(movie.episode_total || '?');
                     let match = current.match(/Tập (\d+)/i);
                     let currentNum = match ? match[1] : current;
                     
                     if (current.toLowerCase().includes('full') || current.toLowerCase().includes('hoàn tất')) {
-                        epBadgeHTML = `<div class="ep-badge" style="bottom: 10px; right: 10px; font-size: 13px; padding: 4px 8px;">${total !== '?' && total !== '' && total !== '0' ? total + '/' + total : 'Full'}</div>`;
+                        epBadgeHTML = `<div class="ep-badge" style="bottom: 10px; right: 10px; font-size: 13px; padding: 4px 8px;">${total !== '?' && total !== '' && total !== '0' ? escapeHTML(total + '/' + total) : 'Full'}</div>`;
                     } else {
                         if (total === '?' || total === '' || total === '0') {
                             if (/^\d+$/.test(currentNum)) {
-                                epBadgeHTML = `<div class="ep-badge" style="bottom: 10px; right: 10px; font-size: 13px; padding: 4px 8px;">${currentNum} Tập</div>`;
+                                epBadgeHTML = `<div class="ep-badge" style="bottom: 10px; right: 10px; font-size: 13px; padding: 4px 8px;">${escapeHTML(currentNum)} Tập</div>`;
                             } else {
-                                epBadgeHTML = `<div class="ep-badge" style="bottom: 10px; right: 10px; font-size: 13px; padding: 4px 8px;">${current}</div>`;
+                                epBadgeHTML = `<div class="ep-badge" style="bottom: 10px; right: 10px; font-size: 13px; padding: 4px 8px;">${escapeHTML(current)}</div>`;
                             }
                         } else {
-                            epBadgeHTML = `<div class="ep-badge" style="bottom: 10px; right: 10px; font-size: 13px; padding: 4px 8px;">${currentNum}/${total}</div>`;
+                            epBadgeHTML = `<div class="ep-badge" style="bottom: 10px; right: 10px; font-size: 13px; padding: 4px 8px;">${escapeHTML(currentNum + '/' + total)}</div>`;
                         }
                     }
                 }
@@ -412,7 +441,7 @@
                     <div class="detail-container">
                         <div class="detail-poster">
                             <div style="position: relative; display: inline-block;">
-                                <img src="${posterUrl}" alt="${movie.name}" class="detail-poster-img" onerror="this.src='https://via.placeholder.com/300x450?text=Loi+Anh'">
+                                <img src="${escapeHTML(posterUrl)}" alt="${escapeHTML(movie.name)}" class="detail-poster-img" onerror="this.src='https://via.placeholder.com/300x450?text=Loi+Anh'">
                                 ${epBadgeHTML}
                             </div>
                             <div style="width: 100%;">
@@ -421,13 +450,13 @@
                             </div>
                         </div>
                         <div class="detail-info">
-                            <h1 style="margin-bottom: 5px;">${movie.name}</h1>
-                            <p style="color: #bbb; margin-top: 0;">${movie.origin_name} (${movie.year || 'N/A'})</p>
+                            <h1 style="margin-bottom: 5px;">${escapeHTML(movie.name)}</h1>
+                            <p style="color: #bbb; margin-top: 0;">${escapeHTML(movie.origin_name)} (${escapeHTML(movie.year || 'N/A')})</p>
                             
                             <div class="meta-info">
                                 <div style="margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #2a2a2a;">
                                     <span style="color:#aaa; font-size:12px; text-transform:uppercase; letter-spacing:1px;">🎬 Đạo diễn</span>
-                                    <div style="margin-top:5px; font-weight:bold;">${directorsText}</div>
+                                    <div style="margin-top:5px; font-weight:bold;">${escapeHTML(directorsText)}</div>
                                 </div>
                                 <div style="margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #2a2a2a;">
                                     <span style="color:#aaa; font-size:12px; text-transform:uppercase; letter-spacing:1px;">🎭 Diễn viên</span>
@@ -441,7 +470,7 @@
 
                             <div class="movie-content">
                                 <h3 style="margin-bottom: 5px;">Nội dung:</h3>
-                                <p style="margin-top: 0; line-height: 1.5; color: #ddd;">${contentText}</p>
+                                <p style="margin-top: 0; line-height: 1.5; color: #ddd;">${escapeHTML(contentText)}</p>
                             </div>
                             
                             <section class="episode-selection">
@@ -461,6 +490,7 @@
 
                 // XỬ LÝ NÚT LƯU
                 document.getElementById('saveMovieBtn').addEventListener('click', function() {
+                    savedMovies = JSON.parse(localStorage.getItem('savedMovies')) || {};
                     if (savedMovies[slug]) {
                         delete savedMovies[slug];
                         this.textContent = '❤️ Lưu Phim';
@@ -471,7 +501,7 @@
                         this.className = 'save-btn saved';
                     }
                     localStorage.setItem('savedMovies', JSON.stringify(savedMovies));
-                    if (window.syncToCloud) window.syncToCloud('savedMovies', savedMovies);
+                    if (window.syncToCloud) window.syncToCloud('savedMovies', savedMovies, [{ id: slug, deleted: !savedMovies[slug] }]);
                 });
 
                 // XỬ LÝ DANH SÁCH TẬP THEO SERVER
@@ -596,7 +626,7 @@
                                     server: server.server_name
                                 };
                                 localStorage.setItem('watchHistory', JSON.stringify(history));
-                                if (window.syncToCloud) window.syncToCloud('watchHistory', history);
+                                if (window.syncToCloud) window.syncToCloud('watchHistory', history, [{ id: slug }]);
                             });
                             episodeGrid.appendChild(btn);
                         });
@@ -652,6 +682,6 @@
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-    <script src="auth.js?v=20261201-safari-proxy"></script>
+    <script src="auth.js?v=20261202-merge-sync"></script>
 </body>
 </html>
