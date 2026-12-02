@@ -167,18 +167,18 @@
             </div>
 
             <h2 class="section-title">Phim Hàn Quốc Tuyển Chọn</h2>
-            <div class="movie-row" id="row-korea">
-                <p>Đang tải...</p>
+            <div class="movie-row deferred-home-row" id="row-korea">
+                <p>Cuộn xuống để tải phim...</p>
             </div>
 
             <h2 class="section-title">Hành Động Mỹ - Âu</h2>
-            <div class="movie-row" id="row-usuk">
-                <p>Đang tải...</p>
+            <div class="movie-row deferred-home-row" id="row-usuk">
+                <p>Cuộn xuống để tải phim...</p>
             </div>
 
             <h2 class="section-title">Phim Hoa Ngữ (Trung Quốc)</h2>
-            <div class="movie-row" id="row-china">
-                <p>Đang tải...</p>
+            <div class="movie-row deferred-home-row" id="row-china">
+                <p>Cuộn xuống để tải phim...</p>
             </div>
         </div>
 
@@ -381,6 +381,33 @@
                 return;
             }
             rowElement.innerHTML = result.items.map(movie => createCardHTML(movie, result.imgDomain)).join('');
+        }
+
+        function loadHomeRows() {
+            loadRow('home', 'row-new');
+            const deferredRows = [
+                { path: 'quoc-gia/han-quoc', elementId: 'row-korea' },
+                { path: 'quoc-gia/au-my', elementId: 'row-usuk' },
+                { path: 'quoc-gia/trung-quoc', elementId: 'row-china' }
+            ];
+            if (!('IntersectionObserver' in window)) {
+                deferredRows.forEach(row => loadRow(row.path, row.elementId));
+                return;
+            }
+
+            const observer = new IntersectionObserver(entries => {
+                entries.forEach(entry => {
+                    if (!entry.isIntersecting) return;
+                    observer.unobserve(entry.target);
+                    loadRow(entry.target.dataset.path, entry.target.id);
+                });
+            }, { rootMargin: '0px' });
+
+            deferredRows.forEach(row => {
+                const element = document.getElementById(row.elementId);
+                element.dataset.path = row.path;
+                observer.observe(element);
+            });
         }
 
         function normalizeTrendingTitle(value) {
@@ -873,16 +900,14 @@
         };
 
         // KHỞI CHẠY TRANG
-        if (!isTrendingView) {
+        const initialParams = new URLSearchParams(window.location.search);
+        const isInitialSearch = Boolean(initialParams.get('search'));
+        const isInitialCategory = Boolean(initialParams.get('category') && initialParams.get('title'));
+        if (!isTrendingView && !isInitialSearch && !isInitialCategory) {
             try { loadHistory(); } catch (e) { console.error('loadHistory lỗi:', e); }
             backfillHistoryData();
-            loadRow('home', 'row-new');
-            loadRow('quoc-gia/au-my', 'row-usuk');
-            loadRow('quoc-gia/han-quoc', 'row-korea');
-            loadRow('quoc-gia/trung-quoc', 'row-china');
-        } else {
-            loadTrendingRow();
-        }
+            loadHomeRows();
+        } else if (isTrendingView) loadTrendingRow();
 
         // ================= HÀM FILTER VÀ PHÂN TRANG =================
         let currentBasePath = ''; // Path gốc (vd: 'the-loai/hanh-dong')
@@ -1301,10 +1326,10 @@
             // Nếu không có search hay category thì trang chủ đã tự load ở trên rồi (dòng 188-192)
         });
     </script>
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-    <script src="auth.js?v=20261201-safari-proxy"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script defer src="auth.js?v=20261201-safari-proxy"></script>
 </body>
 
 </html>

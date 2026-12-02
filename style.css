@@ -101,6 +101,7 @@ h2.section-title { border-left: 5px solid var(--primary-color); padding-left: 10
 .movie-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 20px; }
 
 .movie-row { display: flex; overflow-x: auto; gap: 15px; padding-bottom: 15px; scroll-behavior: smooth; }
+.movie-row.deferred-home-row { min-height: 320px; }
 .movie-row::-webkit-scrollbar { height: 6px; }
 .movie-row::-webkit-scrollbar-track { background: transparent; }
 .movie-row::-webkit-scrollbar-thumb { background: #555; border-radius: 10px; }
@@ -201,6 +202,7 @@ h2.section-title { border-left: 5px solid var(--primary-color); padding-left: 10
     /* Ép lưới phim HIỂN THỊ 2 CỘT ĐỀU NHAU siêu đẹp trên Mobile */
     .movie-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
     .movie-row .movie-card { width: 130px; }
+    .movie-row.deferred-home-row { min-height: 270px; }
     
     /* Căn giữa trang chi tiết trên đth */
     .detail-container { flex-direction: column; align-items: center; text-align: center; }
