@@ -299,7 +299,7 @@
                             } else if (!isTv) {
                                 fallbackParams.set('is_movie', 'true');
                             }
-                            const fallbackResponse = await fetch(`https://api.introdb.app/segments?${fallbackParams}`);
+                            const fallbackResponse = await fetch(`/api/introdb/segments?${fallbackParams}`);
                             if (fallbackResponse.status !== 404) {
                                 if (!fallbackResponse.ok) throw new Error(`IntroDB trả về HTTP ${fallbackResponse.status}`);
                                 const fallbackData = await fallbackResponse.json();

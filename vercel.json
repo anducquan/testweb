@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/introdb/segments",
+      "destination": "https://api.introdb.app/segments"
+    },
+    {
       "source": "/__/auth/:path*",
       "destination": "https://webphim-7a6b2.firebaseapp.com/__/auth/:path*"
     }
