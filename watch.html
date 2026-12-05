@@ -332,19 +332,7 @@
                         params.set('duration_ms', String(Math.round(durationMs)));
                     }
 
-                    try {
-                        const response = await fetch(`https://api.theintrodb.org/v4/media?${params}`);
-                        if (response.status !== 404) {
-                            if (!response.ok) throw new Error(`TheIntroDB trả về HTTP ${response.status}`);
-                            const data = await response.json();
-                            introRange = parseApiRange(data.intro);
-                            outroRange = parseApiRange(data.outro);
-                        }
-                    } catch (error) {
-                        console.warn('Không tải được mốc từ TheIntroDB:', error);
-                    }
-
-                    if ((!introRange || !outroRange) && hasImdbId) {
+                    if (hasImdbId) {
                         try {
                             const fallbackParams = new URLSearchParams({ imdb_id: imdbId });
                             if (isTv && episodeCoordinates) {
@@ -362,6 +350,20 @@
                             }
                         } catch (error) {
                             console.warn('Không tải được mốc từ IntroDB:', error);
+                        }
+                    }
+
+                    if (!introRange || !outroRange) {
+                        try {
+                            const response = await fetch(`https://api.theintrodb.org/v4/media?${params}`);
+                            if (response.status !== 404) {
+                                if (!response.ok) throw new Error(`TheIntroDB trả về HTTP ${response.status}`);
+                                const data = await response.json();
+                                if (!introRange) introRange = parseApiRange(data.intro);
+                                if (!outroRange) outroRange = parseApiRange(data.outro);
+                            }
+                        } catch (error) {
+                            console.warn('Không tải được mốc từ TheIntroDB:', error);
                         }
                     }
                     updateSkipIntroControl();
