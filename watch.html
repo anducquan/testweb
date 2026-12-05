@@ -92,6 +92,7 @@
         }
         const slug = urlParams.get('slug') || '';
         let loadApiIntroRange = null;
+        let nextEpisodePlaybackUrl = '';
 
         // Hàm mở/đóng panel + overlay
         function openPanel() {
@@ -232,9 +233,24 @@
                     art.notice.show = `Đã tự động bỏ qua ${label}`;
                 }
 
+                let outroTransitionStarted = false;
+
                 function updateAutomaticSkips() {
                     autoSkipSegment(introRange, autoSkipSettings.intro, 'intro');
-                    autoSkipSegment(outroRange, autoSkipSettings.outro, 'outro');
+                    const currentTime = Number(art.currentTime) || 0;
+                    if (!autoSkipSettings.outro || !outroRange
+                        || currentTime < outroRange.start || currentTime >= outroRange.end
+                        || outroTransitionStarted) return;
+
+                    if (nextEpisodePlaybackUrl) {
+                        outroTransitionStarted = true;
+                        art.notice.show = 'Đang chuyển sang tập tiếp theo...';
+                        window.location.href = nextEpisodePlaybackUrl;
+                        return;
+                    }
+
+                    art.currentTime = outroRange.end;
+                    art.notice.show = 'Đã bỏ qua outro cuối phim';
                 }
 
                 function parseApiRange(segment) {
@@ -577,6 +593,7 @@
                             const sv = serverGroups[svIdx].server;
                             epListContainer.innerHTML = '';
                             let hasNextEp = false, nextEpUrl = '';
+                            nextEpisodePlaybackUrl = '';
 
                             sv.server_data.forEach((ep, index) => {
                                 const isActive = (ep.link_m3u8 === videoUrl);
@@ -622,6 +639,7 @@
                                         hasNextEp = true;
                                         const nextEp = sv.server_data[index + 1];
                                         nextEpUrl = `watch.html?url=${encodeURIComponent(nextEp.link_m3u8)}&slug=${encodeURIComponent(slug)}&server=${encodeURIComponent(sv.server_name)}`;
+                                        nextEpisodePlaybackUrl = nextEpUrl;
                                     }
                                 }
 
