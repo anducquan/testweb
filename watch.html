@@ -195,6 +195,18 @@
                 }
 
                 let introRange = null;
+                let outroRange = null;
+                const autoSkipStorageKey = 'autoSkipSegmentsV1';
+                let autoSkipSettings = { intro: false, outro: false };
+                try {
+                    const storedSettings = JSON.parse(localStorage.getItem(autoSkipStorageKey) || '{}');
+                    autoSkipSettings = {
+                        intro: storedSettings.intro === true,
+                        outro: storedSettings.outro === true
+                    };
+                } catch (error) {
+                    console.error('Không đọc được cài đặt tự bỏ qua intro/outro:', error);
+                }
 
                 function updateSkipIntroControl() {
                     const skipButton = document.getElementById('skipIntroBtn');
@@ -204,9 +216,46 @@
                     control.style.display = canSkipIntro ? '' : 'none';
                 }
 
-                function applyApiIntroRange(range) {
-                    introRange = normalizeIntroRange(range);
-                    updateSkipIntroControl();
+                function saveAutoSkipSettings() {
+                    try {
+                        localStorage.setItem(autoSkipStorageKey, JSON.stringify(autoSkipSettings));
+                    } catch (error) {
+                        console.error('Không lưu được cài đặt tự bỏ qua intro/outro:', error);
+                        art.notice.show = 'Không lưu được cài đặt trên thiết bị này';
+                    }
+                }
+
+                function autoSkipSegment(range, enabled, label) {
+                    const currentTime = Number(art.currentTime) || 0;
+                    if (!enabled || !range || currentTime < range.start || currentTime >= range.end) return;
+                    art.currentTime = range.end;
+                    art.notice.show = `Đã tự động bỏ qua ${label}`;
+                }
+
+                function updateAutomaticSkips() {
+                    autoSkipSegment(introRange, autoSkipSettings.intro, 'intro');
+                    autoSkipSegment(outroRange, autoSkipSettings.outro, 'outro');
+                }
+
+                function parseApiRange(segment) {
+                    if (!segment || typeof segment !== 'object') return null;
+                    if (Array.isArray(segment)) {
+                        for (const item of segment) {
+                            const range = parseApiRange(item);
+                            if (range) return range;
+                        }
+                        return null;
+                    }
+
+                    const usesMilliseconds = segment.start_ms !== undefined || segment.end_ms !== undefined;
+                    const startValue = usesMilliseconds ? segment.start_ms : segment.start_sec;
+                    const endValue = usesMilliseconds ? segment.end_ms : segment.end_sec;
+                    if (endValue === null || endValue === undefined) return null;
+                    const divisor = usesMilliseconds ? 1000 : 1;
+                    return normalizeIntroRange({
+                        start: startValue === null || startValue === undefined ? 0 : Number(startValue) / divisor,
+                        end: Number(endValue) / divisor
+                    });
                 }
 
                 loadApiIntroRange = async function (movieCandidates, episodeSources) {
@@ -269,29 +318,18 @@
 
                     try {
                         const response = await fetch(`https://api.theintrodb.org/v4/media?${params}`);
-                        let apiRange = null;
                         if (response.status !== 404) {
                             if (!response.ok) throw new Error(`TheIntroDB trả về HTTP ${response.status}`);
                             const data = await response.json();
-                            const segment = Array.isArray(data.intro) && data.intro.find(item => {
-                                if (!item || item.end_ms === null || item.end_ms === undefined) return false;
-                                const startMs = item.start_ms === null || item.start_ms === undefined
-                                    ? 0
-                                    : Number(item.start_ms);
-                                const endMs = Number(item.end_ms);
-                                return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs;
-                            });
-                            if (segment) {
-                                apiRange = {
-                                    start: segment.start_ms === null || segment.start_ms === undefined
-                                        ? 0
-                                        : Number(segment.start_ms) / 1000,
-                                    end: Number(segment.end_ms) / 1000
-                                };
-                            }
+                            introRange = parseApiRange(data.intro);
+                            outroRange = parseApiRange(data.outro);
                         }
+                    } catch (error) {
+                        console.warn('Không tải được mốc từ TheIntroDB:', error);
+                    }
 
-                        if (!apiRange && hasImdbId) {
+                    if ((!introRange || !outroRange) && hasImdbId) {
+                        try {
                             const fallbackParams = new URLSearchParams({ imdb_id: imdbId });
                             if (isTv && episodeCoordinates) {
                                 fallbackParams.set('season', String(episodeCoordinates.season));
@@ -303,23 +341,37 @@
                             if (fallbackResponse.status !== 404) {
                                 if (!fallbackResponse.ok) throw new Error(`IntroDB trả về HTTP ${fallbackResponse.status}`);
                                 const fallbackData = await fallbackResponse.json();
-                                const intro = fallbackData.intro;
-                                if (intro && intro.end_sec !== null && intro.end_sec !== undefined) {
-                                    const start = intro.start_sec === null || intro.start_sec === undefined
-                                        ? 0
-                                        : Number(intro.start_sec);
-                                    const end = Number(intro.end_sec);
-                                    if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
-                                        apiRange = { start, end };
-                                    }
-                                }
+                                if (!introRange) introRange = parseApiRange(fallbackData.intro);
+                                if (!outroRange) outroRange = parseApiRange(fallbackData.outro);
                             }
+                        } catch (error) {
+                            console.warn('Không tải được mốc từ IntroDB:', error);
                         }
-                        if (apiRange) applyApiIntroRange(apiRange);
-                    } catch (error) {
-                        console.warn('Không tải được mốc intro từ API:', error);
                     }
+                    updateSkipIntroControl();
+                    updateAutomaticSkips();
                 }
+
+                art.setting.add({
+                    html: 'Tự bỏ qua intro',
+                    switch: autoSkipSettings.intro,
+                    onSwitch: function () {
+                        autoSkipSettings.intro = !autoSkipSettings.intro;
+                        saveAutoSkipSettings();
+                        updateAutomaticSkips();
+                        return autoSkipSettings.intro;
+                    }
+                });
+                art.setting.add({
+                    html: 'Tự bỏ qua outro',
+                    switch: autoSkipSettings.outro,
+                    onSwitch: function () {
+                        autoSkipSettings.outro = !autoSkipSettings.outro;
+                        saveAutoSkipSettings();
+                        updateAutomaticSkips();
+                        return autoSkipSettings.outro;
+                    }
+                });
 
                 art.controls.add({
                     position: 'right',
@@ -332,6 +384,8 @@
                     }
                 });
                 updateSkipIntroControl();
+                art.on('video:timeupdate', updateAutomaticSkips);
+                art.on('video:seeked', updateAutomaticSkips);
                 art.on('video:timeupdate', updateSkipIntroControl);
                 art.on('video:seeked', updateSkipIntroControl);
                 art.on('video:loadedmetadata', updateSkipIntroControl);
