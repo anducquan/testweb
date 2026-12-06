@@ -2,9 +2,12 @@
   "name": "phimhub-tv-login",
   "private": true,
   "engines": {
-    "node": ">=22"
+    "node": "24.x"
   },
   "dependencies": {
-    "firebase-admin": "^14.5.1"
+    "firebase-admin": "^13.10.0"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
   }
 }
