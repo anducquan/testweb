@@ -171,6 +171,7 @@
         const requestedTmdbId = params.get('tmdb_id') || '';
         const tmdbId = /^\d+$/.test(requestedTmdbId) ? requestedTmdbId : '';
         const nameFromUrl = params.get('name') || '';
+        const imageFromUrl = params.get('img') || '';
 
         let allFilms = [];
         let currentFilter = 'all';
@@ -187,12 +188,30 @@
 
         function tmdbImage(path, baseUrl, fallback) {
             if (!path) return fallback;
-            const imageUrl = `${baseUrl}${encodeURIComponent(String(path).replace(/^\/+/, ''))}`;
+            const imageUrl = `${baseUrl.replace(/\/+$/, '')}/${encodeURIComponent(String(path).replace(/^\/+/, ''))}`;
             try {
                 const url = new URL(imageUrl);
                 return url.protocol === 'https:' && url.hostname === 'image.tmdb.org' ? url.href : fallback;
             } catch (error) {
                 return fallback;
+            }
+        }
+
+        function normalizeTitle(value) {
+            return String(value || '')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/g, 'd')
+                .replace(/[^a-z0-9]/g, '');
+        }
+
+        function getTmdbImageUrl(value) {
+            try {
+                const url = new URL(value);
+                return url.protocol === 'https:' && url.hostname === 'image.tmdb.org' ? url.href : '';
+            } catch (error) {
+                return '';
             }
         }
 
@@ -205,8 +224,8 @@
             try {
                 // Gọi song song: thông tin cá nhân (lấy các bản dịch tên) + filmography
                 const [personRes, creditsRes] = await Promise.all([
-                    fetch(`https://api.themoviedb.org/3/person/${tmdbId}?api_key=${TMDB_KEY}&language=vi-VN&append_to_response=translations`).then(r => r.json()),
-                    fetch(`https://api.themoviedb.org/3/person/${tmdbId}/combined_credits?api_key=${TMDB_KEY}&language=vi-VN`).then(r => r.json())
+                    fetch(`https://api.themoviedb.org/3/person/${tmdbId}?api_key=${TMDB_KEY}&language=en-US&append_to_response=translations`).then(r => r.json()),
+                    fetch(`https://api.themoviedb.org/3/person/${tmdbId}/combined_credits?api_key=${TMDB_KEY}&language=en-US`).then(r => r.json())
                 ]);
 
                 // Lấy tên hiển thị chuẩn (ưu tiên tên Latin)
@@ -224,7 +243,7 @@
                 const avatarUrl = tmdbImage(
                     personRes.profile_path,
                     TMDB_IMG,
-                    'https://via.placeholder.com/200x200?text=No+Image'
+                    getTmdbImageUrl(imageFromUrl) || 'https://via.placeholder.com/200x200?text=No+Image'
                 );
 
                 const bio = personRes.biography || '';
@@ -296,7 +315,10 @@
             if (!grid.dataset.clickBound) {
                 grid.addEventListener('click', event => {
                     const card = event.target.closest('.film-card');
-                    if (card && grid.contains(card)) openFilm(card.dataset.title, card);
+                    if (card && grid.contains(card)) {
+                        const film = allFilms[Number(card.dataset.filmIndex)];
+                        if (film) openFilm(film, card);
+                    }
                 });
                 grid.dataset.clickBound = 'true';
             }
@@ -320,10 +342,10 @@
                 const role = film.character || '';
 
                 return `
-                    <div class="film-card" data-title="${escapeHTML(title)}" title="${escapeHTML(title)}">
+                    <div class="film-card" data-film-index="${allFilms.indexOf(film)}" title="${escapeHTML(title)}">
                         <div class="loading-overlay" style="display:none; position:absolute; inset:0; background:rgba(0,0,0,0.7); z-index:10; align-items:center; justify-content:center; color:white; font-size:12px; font-weight:bold;">Đang mở...</div>
                         <span class="media-badge">${badge}</span>
-                        <img src="${escapeHTML(poster)}" alt="${escapeHTML(title)}" loading="lazy" onerror="this.src='https://via.placeholder.com/150x225?text=No+Image'">
+                        <img src="${escapeHTML(poster)}" alt="${escapeHTML(title)}" loading="lazy" onerror="this.onerror=null;this.src='https://via.placeholder.com/150x225?text=No+Image'">
                         <div class="film-card-info">
                             <div class="film-card-title">${escapeHTML(title)}</div>
                             <div class="film-card-year">${escapeHTML(year || 'N/A')}</div>
@@ -334,23 +356,50 @@
             }).join('');
         }
 
-        async function openFilm(title, element) {
+        async function openFilm(film, element) {
             const overlay = element.querySelector('.loading-overlay');
             if (overlay) overlay.style.display = 'flex';
             
             try {
-                const encodedTitle = encodeURIComponent(title);
-                const res = await fetch(`https://ophim1.com/v1/api/tim-kiem?keyword=${encodedTitle}`);
-                const data = await res.json();
-                if (data && data.data && data.data.items && data.data.items.length > 0) {
-                    const movie = data.data.items[0];
-                    window.location.href = `detail.html?slug=${encodeURIComponent(movie.slug)}`;
-                } else {
-                    window.location.href = `index.html?search=${encodeURIComponent(title)}`;
+                const titles = [...new Set([
+                    film && film.title,
+                    film && film.name,
+                    film && film.original_title,
+                    film && film.original_name
+                ].filter(Boolean))];
+                const filmDate = film && (film.first_air_date || film.release_date);
+                const filmYear = Number(String(filmDate || '').slice(0, 4));
+                const targetTitles = new Set(titles.map(normalizeTitle));
+
+                for (const searchTitle of titles) {
+                    const response = await fetch(`https://phimapi.com/v1/api/tim-kiem?keyword=${encodeURIComponent(searchTitle)}&page=1`);
+                    if (!response.ok) continue;
+                    const data = await response.json();
+                    const matches = data && data.data && Array.isArray(data.data.items) ? data.data.items : [];
+                    const movie = matches.find(item => {
+                        const itemTitles = [item.name, item.origin_name, item.title, item.original_name]
+                            .filter(Boolean)
+                            .map(normalizeTitle);
+                        const sameTitle = itemTitles.some(itemTitle => targetTitles.has(itemTitle));
+                        const itemYear = Number(item.year) || 0;
+                        const sameYear = !filmYear || !itemYear || Math.abs(filmYear - itemYear) <= 1;
+                        const mediaType = item.tmdb && item.tmdb.type;
+                        const sameType = !mediaType || mediaType === (film.media_type === 'tv' ? 'tv' : 'movie');
+                        return sameTitle && sameYear && sameType && item.slug;
+                    });
+                    if (movie) {
+                        window.location.href = `detail.html?slug=${encodeURIComponent(movie.slug)}`;
+                        return;
+                    }
                 }
+
+                throw new Error(`Không tìm thấy phim phù hợp trong kho: ${titles[0] || 'không rõ tên'}`);
             } catch (err) {
-                console.error(err);
-                window.location.href = `index.html?search=${encodeURIComponent(title)}`;
+                console.error('Không mở được phim từ danh sách diễn viên:', err);
+                if (overlay) {
+                    overlay.textContent = 'Không tìm thấy phim phù hợp trong kho';
+                    overlay.style.display = 'flex';
+                }
             }
         }
 
