@@ -4,7 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Diễn Viên - PhimHub</title>
-    <link rel="stylesheet" href="style.css">
+    <script src="sync-queue.js"></script>
+    <script src="movie-status.js"></script>
+    <link rel="stylesheet" href="style.css?v=20261206-status-colors">
     <style>
         .actor-profile {
             display: flex;
@@ -154,6 +156,7 @@
             <a href="index.html" class="logo">🎬 PhimHub</a>
         </div>
         <div class="header-right">
+            <a href="danh-sach.html" class="tu-phim-btn">📋 Danh sách phim</a>
             <div id="authArea"></div>
         </div>
     </header>
@@ -175,6 +178,14 @@
 
         let allFilms = [];
         let currentFilter = 'all';
+
+        function movieDetailUrl(slug) {
+            const encodedSlug = encodeURIComponent(slug);
+            const hostname = window.location.hostname.toLowerCase();
+            return (hostname === 'dq-sigma.vercel.app' || hostname.endsWith('.vercel.app'))
+                ? `/phim/${encodedSlug}`
+                : `detail.html?slug=${encodedSlug}`;
+        }
 
         function escapeHTML(value) {
             return String(value == null ? '' : value).replace(/[&<>"']/g, char => ({
@@ -215,6 +226,46 @@
             }
         }
 
+        async function translateBiographyToVietnamese(biography) {
+            const chunks = [];
+            let remaining = String(biography || '').trim();
+            while (remaining.length > 3000) {
+                let splitAt = remaining.lastIndexOf(' ', 3000);
+                if (splitAt <= 0) splitAt = 3000;
+                chunks.push(remaining.slice(0, splitAt));
+                remaining = remaining.slice(splitAt).trim();
+            }
+            if (remaining) chunks.push(remaining);
+
+            const translatedChunks = await Promise.all(chunks.map(async chunk => {
+                const url = new URL('https://translate.googleapis.com/translate_a/single');
+                url.search = new URLSearchParams({
+                    client: 'gtx',
+                    sl: 'auto',
+                    tl: 'vi',
+                    dt: 't',
+                    q: chunk
+                });
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 8000);
+                let response;
+                try {
+                    response = await fetch(url, { signal: controller.signal });
+                } finally {
+                    clearTimeout(timeout);
+                }
+                if (!response.ok) throw new Error(`Google Translate trả về HTTP ${response.status}`);
+                const data = await response.json();
+                const translated = Array.isArray(data[0])
+                    ? data[0].map(part => Array.isArray(part) ? part[0] : '').join('')
+                    : '';
+                if (!translated.trim()) throw new Error('Google Translate không trả về bản dịch');
+                return translated;
+            }));
+
+            return translatedChunks.join(' ').trim();
+        }
+
         async function loadActorPage() {
             if (!tmdbId) {
                 document.getElementById('actorContent').innerHTML = '<div class="no-result"><h2>Không tìm thấy thông tin diễn viên.</h2></div>';
@@ -246,7 +297,19 @@
                     getTmdbImageUrl(imageFromUrl) || 'https://via.placeholder.com/200x200?text=No+Image'
                 );
 
-                const bio = personRes.biography || '';
+                const translations = personRes.translations && personRes.translations.translations || [];
+                const vietnameseTranslation = translations.find(item =>
+                    item.iso_639_1 === 'vi' && item.iso_3166_1 === 'VN'
+                ) || translations.find(item => item.iso_639_1 === 'vi');
+                let bio = String(vietnameseTranslation && vietnameseTranslation.data && vietnameseTranslation.data.biography || '').trim();
+                if (!bio && personRes.biography) {
+                    try {
+                        bio = await translateBiographyToVietnamese(personRes.biography);
+                    } catch (error) {
+                        console.warn('Không dịch được tiểu sử diễn viên sang tiếng Việt:', error);
+                        bio = personRes.biography;
+                    }
+                }
                 const bioHtml = bio 
                     ? `<div class="actor-bio" id="bioParagraph">${escapeHTML(bio).replace(/\r?\n/g, '<br>')}</div>
                        ${bio.length > 200 ? '<span class="bio-toggle" onclick="toggleBio()">▼ Xem thêm</span>' : ''}`
@@ -340,6 +403,7 @@
                 );
                 const badge = film.media_type === 'tv' ? 'Phim bộ' : 'Phim lẻ';
                 const role = film.character || '';
+                const statusSlug = `tmdb:${film.media_type || 'movie'}:${film.id}`;
 
                 return `
                     <div class="film-card" data-film-index="${allFilms.indexOf(film)}" title="${escapeHTML(title)}">
@@ -351,6 +415,13 @@
                             <div class="film-card-year">${escapeHTML(year || 'N/A')}</div>
                             ${role ? `<div class="film-card-role">vai: ${escapeHTML(role)}</div>` : ''}
                         </div>
+                        ${window.renderMovieStatusButtons(statusSlug, {
+                            name: title,
+                            thumb: poster,
+                            year,
+                            tmdbId: film.id,
+                            mediaType: film.media_type
+                        })}
                     </div>
                 `;
             }).join('');
@@ -388,7 +459,7 @@
                         return sameTitle && sameYear && sameType && item.slug;
                     });
                     if (movie) {
-                        window.location.href = `detail.html?slug=${encodeURIComponent(movie.slug)}`;
+                        window.location.href = movieDetailUrl(movie.slug);
                         return;
                     }
                 }
@@ -409,6 +480,6 @@
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-    <script src="auth.js?v=20261202-merge-sync"></script>
+    <script src="auth.js?v=20261206-tv-qr"></script>
 </body>
 </html>

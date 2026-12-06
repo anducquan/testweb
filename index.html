@@ -6,7 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Web Phim Chill</title>
     <script src="sync-queue.js"></script>
-    <link rel="stylesheet" href="style.css">
+    <script src="movie-status.js"></script>
+    <link rel="stylesheet" href="style.css?v=20261206-status-colors">
     <style>
         #filterBar { display: none; position: sticky; top: 74px; z-index: 800; }
         #filterBar.visible { display: flex; }
@@ -90,7 +91,7 @@
         </div>
 
         <div class="header-right">
-            <a href="tu-phim.html" class="tu-phim-btn">❤️ Tủ Phim</a>
+            <a href="danh-sach.html" class="tu-phim-btn">📋 Danh sách phim</a>
             <div class="search-box">
                 <input type="text" id="searchInput" placeholder="Tìm kiếm phim...">
             </div>
@@ -266,6 +267,14 @@
 
         const FALLBACK_API = 'https://phimapi.com';
 
+        function movieDetailUrl(slug) {
+            const encodedSlug = encodeURIComponent(slug);
+            const hostname = window.location.hostname.toLowerCase();
+            return (hostname === 'dq-sigma.vercel.app' || hostname.endsWith('.vercel.app'))
+                ? `/phim/${encodedSlug}`
+                : `detail.html?slug=${encodedSlug}`;
+        }
+
         function esc(s) {
             return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         }
@@ -356,17 +365,26 @@
             }
 
             return `
-                <a href="detail.html?slug=${encodeURIComponent(movie.slug)}" class="movie-card">
-                    <div class="movie-poster-container">
-                        ${badgeHTML}
-                        ${epBadgeHTML}
-                        <img src="${esc(posterUrl)}" alt="${esc(movie.name)}" class="movie-poster" loading="lazy" onerror="this.src='https://via.placeholder.com/160x240?text=No+Image'">
-                    </div>
-                    <div class="movie-info">
-                        <div class="movie-title">${esc(movie.name)}</div>
-                        <div class="movie-year">${movie.year || 'Đang cập nhật'}</div>
-                    </div>
-                </a>
+                <article class="movie-card">
+                    <a href="${movieDetailUrl(movie.slug)}" class="movie-card-link">
+                        <div class="movie-poster-container">
+                            ${badgeHTML}
+                            ${epBadgeHTML}
+                            <img src="${esc(posterUrl)}" alt="${esc(movie.name)}" class="movie-poster" loading="lazy" onerror="this.src='https://via.placeholder.com/160x240?text=No+Image'">
+                        </div>
+                        <div class="movie-info">
+                            <div class="movie-title">${esc(movie.name)}</div>
+                            <div class="movie-year">${movie.year || 'Đang cập nhật'}</div>
+                        </div>
+                    </a>
+                    ${window.renderMovieStatusButtons(movie.slug, {
+                        name: movie.name,
+                        thumb: posterUrl,
+                        year: movie.year,
+                        epCurrent: movie.episode_current,
+                        epTotal: movie.episode_total
+                    })}
+                </article>
             `;
         }
 
@@ -455,7 +473,7 @@
 
         async function handleTrendingCardClick(event) {
             const card = event.target instanceof Element ? event.target.closest('.trending-card') : null;
-            if (!card || card.dataset.loading === 'true') return;
+            if (!card || event.target.closest('.movie-status-group') || card.dataset.loading === 'true') return;
 
             event.preventDefault();
             card.dataset.loading = 'true';
@@ -470,7 +488,7 @@
                 });
 
                 if (result.movie) {
-                    window.location.assign(`detail.html?slug=${encodeURIComponent(result.movie.slug)}`);
+                    window.location.assign(movieDetailUrl(result.movie.slug));
                     return;
                 }
 
@@ -629,19 +647,29 @@
                 const rating = Number(item.vote_average);
                 const score = rating > 0 ? `<div class="imdb-badge">⭐ ${rating.toFixed(1)}</div>` : '';
 
+                const statusSlug = `tmdb:${item.media_type || 'movie'}:${item.id}`;
                 return `
-                    <a href="#" class="movie-card trending-card" data-title="${esc(title)}" data-original-title="${esc(originalTitle)}" data-year="${esc(year)}" aria-label="Mở phim ${esc(title)}">
-                        <div class="movie-poster-container">
-                            <span class="trending-rank">#${index + 1} TRENDING</span>
-                            ${score}
-                            <img src="${esc(poster)}" alt="${esc(title)}" class="movie-poster" loading="lazy" onerror="this.onerror=null;this.src='https://via.placeholder.com/160x240?text=No+Image'">
-                        </div>
-                        <div class="movie-info">
-                            <div class="movie-title">${esc(title)}</div>
-                            <div class="movie-year">${esc(year || mediaType)}${year ? ` · ${mediaType}` : ''}</div>
-                            <span class="trending-status" role="status" aria-live="polite"></span>
-                        </div>
-                    </a>`;
+                    <article class="movie-card trending-card" data-title="${esc(title)}" data-original-title="${esc(originalTitle)}" data-year="${esc(year)}">
+                        <a href="#" class="movie-card-link" aria-label="Mở phim ${esc(title)}">
+                            <div class="movie-poster-container">
+                                <span class="trending-rank">#${index + 1} TRENDING</span>
+                                ${score}
+                                <img src="${esc(poster)}" alt="${esc(title)}" class="movie-poster" loading="lazy" onerror="this.onerror=null;this.src='https://via.placeholder.com/160x240?text=No+Image'">
+                            </div>
+                            <div class="movie-info">
+                                <div class="movie-title">${esc(title)}</div>
+                                <div class="movie-year">${esc(year || mediaType)}${year ? ` · ${mediaType}` : ''}</div>
+                                <span class="trending-status" role="status" aria-live="polite"></span>
+                            </div>
+                        </a>
+                        ${window.renderMovieStatusButtons(statusSlug, {
+                            name: title,
+                            thumb: poster,
+                            year,
+                            tmdbId: item.id,
+                            mediaType: item.media_type
+                        })}
+                    </article>`;
             }).join('') || '<p>Không có phim phù hợp với bộ lọc.</p>';
         }
 
@@ -827,7 +855,7 @@
                 return `
                 <div class="movie-card" style="position: relative;">
                     <button onclick="removeHistory(event, '${esc(slug)}')" style="position: absolute; top: 5px; right: 5px; background: rgba(229, 9, 20, 0.9); color: white; border: none; border-radius: 50%; width: 25px; height: 25px; font-size: 12px; font-weight: bold; cursor: pointer; z-index: 20; display: flex; align-items: center; justify-content: center;" title="Xóa">✕</button>
-                    <a href="detail.html?slug=${encodeURIComponent(slug)}" style="text-decoration: none; color: inherit; display: block;">
+                    <a href="${movieDetailUrl(slug)}" style="text-decoration: none; color: inherit; display: block;">
                         <div class="movie-poster-container">
                             ${label ? `<div class="imdb-badge" style="background: var(--primary-color); color: white; left: 5px; right: auto; top: 5px; z-index: 2;">${esc(label)}</div>` : ''}
                             ${buildEpBadge(m.epCurrent, m.epTotal)}
@@ -838,6 +866,13 @@
                             <div class="movie-year">${esc(m.year || 'Đang cập nhật')}</div>
                         </div>
                     </a>
+                    ${window.renderMovieStatusButtons(slug, {
+                        name: m.name || slug,
+                        thumb: m.thumb,
+                        year: m.year,
+                        epCurrent: m.epCurrent,
+                        epTotal: m.epTotal
+                    })}
                 </div>`;
             }).join('');
         }
@@ -1344,7 +1379,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-    <script defer src="auth.js?v=20261202-merge-sync"></script>
+    <script defer src="auth.js?v=20261206-tv-qr"></script>
 </body>
 
 </html>

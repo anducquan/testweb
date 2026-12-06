@@ -4,8 +4,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Chi tiết phim</title>
+    <meta name="description" content="Thông tin phim, diễn viên và các tập xem trực tuyến trên Web Phim Chill.">
+    <meta property="og:type" content="video.movie">
+    <meta property="og:site_name" content="Web Phim Chill">
+    <meta property="og:title" content="Chi tiết phim | Web Phim Chill">
+    <meta property="og:description" content="Thông tin phim, diễn viên và các tập xem trực tuyến trên Web Phim Chill.">
+    <meta property="og:url" content="https://dq-sigma.vercel.app/">
+    <meta property="og:image" content="">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="canonical" href="https://dq-sigma.vercel.app/">
+    <script>
+        if (/^\/phim\/[^/]+\/?$/.test(window.location.pathname)) {
+            const base = document.createElement('base');
+            base.href = '/';
+            document.head.appendChild(base);
+        }
+    </script>
     <script src="sync-queue.js"></script>
-    <link rel="stylesheet" href="style.css">
+    <script src="movie-status.js"></script>
+    <link rel="stylesheet" href="style.css?v=20261206-status-colors">
     <style>
         .header-links a { color: white; margin-left: 20px; font-weight: bold; text-decoration: none;}
         .save-btn { background-color: #e50914; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; margin-top: 20px; font-weight: bold; width: 100%; transition: 0.2s;}
@@ -91,7 +108,7 @@
         </div>
 
         <div class="header-right">
-            <a href="tu-phim.html" class="tu-phim-btn">❤️ Tủ Phim</a>
+            <a href="danh-sach.html" class="tu-phim-btn">📋 Danh sách phim</a>
             <div class="search-box">
                 <input type="text" id="searchInputDetail" placeholder="Tìm kiếm phim..." onkeypress="if(event.key === 'Enter') { window.location.href = 'index.html?search=' + encodeURIComponent(this.value.trim()); }">
             </div>
@@ -109,17 +126,21 @@
         const container = document.getElementById('detailContainer');
         const loader = document.getElementById('loader');
         const urlParams = new URLSearchParams(window.location.search);
-        const slug = urlParams.get('slug');
-
-        let savedMovies = JSON.parse(localStorage.getItem('savedMovies')) || {};
+        const pathSlug = window.location.pathname.match(/^\/phim\/([^/]+)\/?$/);
+        let routeSlug = '';
+        if (pathSlug) {
+            try {
+                routeSlug = decodeURIComponent(pathSlug[1]);
+            } catch (error) {
+                console.warn('Slug phim trong URL không hợp lệ.');
+            }
+        }
+        const slug = urlParams.get('slug') || routeSlug;
+        const siteOrigin = 'https://dq-sigma.vercel.app';
 
         window.onCloudSyncDataUpdated = function(changedKeys) {
             if (!changedKeys.includes('savedMovies')) return;
-            savedMovies = JSON.parse(localStorage.getItem('savedMovies')) || {};
-            const button = document.getElementById('saveMovieBtn');
-            if (!button) return;
-            button.textContent = savedMovies[slug] ? '❌ Bỏ Lưu' : '❤️ Lưu Phim';
-            button.className = savedMovies[slug] ? 'save-btn saved' : 'save-btn';
+            if (window.refreshMovieStatusButtons) window.refreshMovieStatusButtons();
         };
 
         function escapeHTML(value) {
@@ -130,6 +151,35 @@
                 '"': '&quot;',
                 "'": '&#39;'
             })[char]);
+        }
+
+        function updateMovieSeo(movie, posterUrl) {
+            const title = String(movie.name || movie.origin_name || 'Phim');
+            const originalTitle = String(movie.origin_name || '');
+            const year = String(movie.year || '');
+            const pageTitle = `${title}${originalTitle && originalTitle !== title ? ` (${originalTitle})` : ''}${year ? ` - ${year}` : ''} | Web Phim Chill`;
+            const description = String(movie.content || '')
+                .replace(/<[^>]*>/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .slice(0, 160) || `Xem ${title}${originalTitle && originalTitle !== title ? ` (${originalTitle})` : ''} trực tuyến trên Web Phim Chill.`;
+            const canonicalUrl = `${siteOrigin}/phim/${encodeURIComponent(movie.slug || slug)}`;
+
+            document.title = pageTitle;
+            document.querySelector('meta[name="description"]').content = description;
+            document.querySelector('meta[property="og:title"]').content = pageTitle;
+            document.querySelector('meta[property="og:description"]').content = description;
+            document.querySelector('meta[property="og:url"]').content = canonicalUrl;
+            document.querySelector('meta[property="og:image"]').content = posterUrl || '';
+            document.querySelector('link[rel="canonical"]').href = canonicalUrl;
+
+            const canonicalPath = `/phim/${encodeURIComponent(movie.slug || slug)}`;
+            const hostname = window.location.hostname.toLowerCase();
+            const usesVercelRoutes = hostname === 'dq-sigma.vercel.app' || hostname.endsWith('.vercel.app');
+            if (usesVercelRoutes &&
+                window.location.pathname !== canonicalPath) {
+                window.history.replaceState({}, '', canonicalPath);
+            }
         }
 
         function safeImageUrl(value, fallback) {
@@ -302,6 +352,7 @@
                     }
                 }
                 posterUrl = safeImageUrl(posterUrl, 'https://via.placeholder.com/300x450?text=Loi+Anh');
+                updateMovieSeo(movie, posterUrl);
 
                 const contentText = movie.content ? String(movie.content).replace(/(<([^>]+)>)/gi, "") : 'Đang cập nhật...';
                 
@@ -386,10 +437,6 @@
                     ).join('');
                 }
 
-                const isSaved = savedMovies[slug] ? true : false;
-                const btnText = isSaved ? '❌ Bỏ Lưu' : '❤️ Lưu Phim';
-                const btnClass = isSaved ? 'save-btn saved' : 'save-btn';
-                
                 let resumeBtnHTML = '';
                 let history = JSON.parse(localStorage.getItem('watchHistory')) || {};
                 if (history[slug]) {
@@ -445,7 +492,13 @@
                                 ${epBadgeHTML}
                             </div>
                             <div style="width: 100%;">
-                                <button id="saveMovieBtn" class="${btnClass}" style="width: 100%;">${btnText}</button>
+                                ${window.renderMovieStatusButtons(slug, {
+                                    name: movie.name,
+                                    thumb: posterUrl,
+                                    year: movie.year,
+                                    epCurrent: movie.episode_current,
+                                    epTotal: movie.episode_total
+                                })}
                                 ${resumeBtnHTML}
                             </div>
                         </div>
@@ -487,22 +540,6 @@
                         </div>
                     </div>
                 `;
-
-                // XỬ LÝ NÚT LƯU
-                document.getElementById('saveMovieBtn').addEventListener('click', function() {
-                    savedMovies = JSON.parse(localStorage.getItem('savedMovies')) || {};
-                    if (savedMovies[slug]) {
-                        delete savedMovies[slug];
-                        this.textContent = '❤️ Lưu Phim';
-                        this.className = 'save-btn';
-                    } else {
-                        savedMovies[slug] = { name: movie.name, thumb: posterUrl, year: movie.year, epCurrent: movie.episode_current, epTotal: movie.episode_total };
-                        this.textContent = '❌ Bỏ Lưu';
-                        this.className = 'save-btn saved';
-                    }
-                    localStorage.setItem('savedMovies', JSON.stringify(savedMovies));
-                    if (window.syncToCloud) window.syncToCloud('savedMovies', savedMovies, [{ id: slug, deleted: !savedMovies[slug] }]);
-                });
 
                 // XỬ LÝ DANH SÁCH TẬP THEO SERVER
                 const epList = document.getElementById('epList');
@@ -682,6 +719,6 @@
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-    <script src="auth.js?v=20261202-merge-sync"></script>
+    <script src="auth.js?v=20261206-tv-qr"></script>
 </body>
 </html>

@@ -7,6 +7,10 @@
     {
       "source": "/__/auth/:path*",
       "destination": "https://webphim-7a6b2.firebaseapp.com/__/auth/:path*"
+    },
+    {
+      "source": "/phim/:slug",
+      "destination": "/detail.html?slug=:slug"
     }
   ],
   "headers": [

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <title>Xác nhận đăng nhập TV - PhimHub</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .tv-approval-card { max-width: 520px; margin: 48px auto; padding: 28px; background: #171922; border: 1px solid rgba(255,255,255,.1); border-radius: 16px; }
+        .tv-approval-card h1 { margin-top: 0; }
+        .tv-approval-card p { color: #c3c5ce; line-height: 1.6; }
+        .tv-approval-user { color: #fff !important; font-weight: 700; }
+        .tv-approval-button { margin-top: 14px; padding: 12px 18px; border: 0; border-radius: 9px; color: #fff; background: #e50914; font-weight: 700; cursor: pointer; }
+        .tv-approval-button:disabled { opacity: .6; cursor: wait; }
+        #tvApprovalMessage { min-height: 24px; }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="header-left"><a href="index.html" class="logo">🎬 PhimHub</a></div>
+        <div class="header-right"><div id="authArea"></div></div>
+    </header>
+    <main class="container">
+        <section class="tv-approval-card">
+            <h1>Đăng nhập trên TV</h1>
+            <p>Đăng nhập Google trên điện thoại, kiểm tra tài khoản bên dưới rồi xác nhận ghép thiết bị. Mã QR chỉ dùng một lần và hết hạn sau vài phút.</p>
+            <p class="tv-approval-user" id="tvApprovalUser">Đang kiểm tra phiên đăng nhập...</p>
+            <p id="tvApprovalMessage" role="status" aria-live="polite"></p>
+            <button class="tv-approval-button" id="tvApprovalButton" type="button" hidden>Xác nhận đăng nhập TV</button>
+        </section>
+    </main>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script src="auth.js?v=20261206-tv-qr"></script>
+    <script>
+        const tvApprovalStorageKey = 'tvLoginApprovalV1';
+        const hashParams = new URLSearchParams(window.location.hash.slice(1));
+        let tvApproval = {
+            sessionId: hashParams.get('session') || '',
+            approvalToken: hashParams.get('approve') || ''
+        };
+
+        if (tvApproval.sessionId && tvApproval.approvalToken) {
+            sessionStorage.setItem(tvApprovalStorageKey, JSON.stringify(tvApproval));
+            window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+        } else {
+            try {
+                tvApproval = JSON.parse(sessionStorage.getItem(tvApprovalStorageKey) || '{}');
+            } catch (error) {
+                tvApproval = {};
+            }
+        }
+
+        const approvalMessage = document.getElementById('tvApprovalMessage');
+        const approvalUser = document.getElementById('tvApprovalUser');
+        const approvalButton = document.getElementById('tvApprovalButton');
+
+        if (!tvApproval.sessionId || !tvApproval.approvalToken) {
+            approvalUser.textContent = '';
+            approvalMessage.textContent = 'Mã đăng nhập không hợp lệ hoặc đã hết hạn. Hãy tạo mã QR mới trên TV.';
+        }
+
+        auth.onAuthStateChanged(user => {
+            if (!tvApproval.sessionId || !tvApproval.approvalToken) return;
+            if (!user) {
+                approvalUser.textContent = 'Hãy đăng nhập Google bằng nút ở phía trên.';
+                approvalButton.hidden = true;
+                return;
+            }
+
+            approvalUser.textContent = `Đang đăng nhập với: ${user.email || user.displayName || 'tài khoản Google'}`;
+            approvalMessage.textContent = 'Chỉ xác nhận nếu bạn vừa yêu cầu đăng nhập trên TV của mình.';
+            approvalButton.hidden = false;
+        });
+
+        approvalButton.addEventListener('click', async () => {
+            const user = auth.currentUser;
+            if (!user || !tvApproval.sessionId || !tvApproval.approvalToken) return;
+
+            approvalButton.disabled = true;
+            approvalMessage.textContent = 'Đang xác nhận thiết bị...';
+            try {
+                const idToken = await user.getIdToken();
+                const response = await fetch('/api/tv/pair-approve', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${idToken}`
+                    },
+                    body: JSON.stringify(tvApproval)
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || 'Không thể xác nhận đăng nhập.');
+
+                sessionStorage.removeItem(tvApprovalStorageKey);
+                tvApproval = {};
+                approvalButton.hidden = true;
+                approvalUser.textContent = 'Thiết bị TV đã được ghép thành công.';
+                approvalMessage.textContent = 'Bạn có thể quay lại TV để tiếp tục.';
+            } catch (error) {
+                console.error('Không xác nhận được đăng nhập TV:', error);
+                approvalMessage.textContent = error.message || 'Không thể xác nhận. Hãy quét mã mới trên TV.';
+                approvalButton.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>

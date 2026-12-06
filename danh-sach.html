@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Quản lý danh sách phim muốn xem và đã xem của bạn.">
+    <title>Danh sách phim của tôi - PhimHub</title>
+    <script src="sync-queue.js"></script>
+    <script src="movie-status.js"></script>
+    <link rel="stylesheet" href="style.css?v=20261206-status-colors">
+</head>
+<body>
+    <header>
+        <div class="header-left">
+            <a href="index.html" class="logo">🎬 PhimHub</a>
+            <nav class="nav-menu">
+                <a href="index.html">Trang chủ</a>
+                <a href="danh-sach.html" aria-current="page">Danh sách phim</a>
+            </nav>
+        </div>
+        <div class="header-right">
+            <div id="authArea"></div>
+        </div>
+    </header>
+
+    <main class="container">
+        <h1 class="section-title">Danh sách phim của tôi</h1>
+        <div class="movie-status-tabs" role="tablist" aria-label="Danh sách phim">
+            <button type="button" class="movie-status-tab" id="wantTab" role="tab" aria-controls="movieList" data-status-tab="want">Muốn xem <span id="wantCount">0</span></button>
+            <button type="button" class="movie-status-tab" id="watchedTab" role="tab" aria-controls="movieList" data-status-tab="watched">Đã xem <span id="watchedCount">0</span></button>
+        </div>
+        <div class="movie-grid" id="movieList" role="tabpanel" aria-live="polite"></div>
+    </main>
+
+    <script>
+        const movieList = document.getElementById('movieList');
+        let activeMovieStatus = new URLSearchParams(window.location.search).get('tab') === 'watched' ? 'watched' : 'want';
+
+        function escapeMovieText(value) {
+            return String(value == null ? '' : value).replace(/[&<>"']/g, char => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[char]);
+        }
+
+        function safeMovieImage(value) {
+            try {
+                const url = new URL(String(value || ''), window.location.href);
+                if (url.protocol === 'https:' || (url.protocol === 'http:' && url.origin === window.location.origin)) return url.href;
+            } catch (error) {
+                console.warn('Bỏ qua URL ảnh phim không hợp lệ.');
+            }
+            return 'https://via.placeholder.com/300x450?text=No+Image';
+        }
+
+        function movieLink(slug, movie) {
+            if (slug.startsWith('tmdb:')) return `index.html?search=${encodeURIComponent(movie.name || '')}`;
+            const hostname = window.location.hostname.toLowerCase();
+            return hostname === 'dq-sigma.vercel.app' || hostname.endsWith('.vercel.app')
+                ? `/phim/${encodeURIComponent(slug)}`
+                : `detail.html?slug=${encodeURIComponent(slug)}`;
+        }
+
+        function updateStatusTabs(counts) {
+            document.querySelectorAll('[data-status-tab]').forEach(button => {
+                const active = button.dataset.statusTab === activeMovieStatus;
+                button.classList.toggle('active', active);
+                button.setAttribute('aria-selected', String(active));
+                button.tabIndex = active ? 0 : -1;
+            });
+            document.getElementById('wantCount').textContent = counts.want;
+            document.getElementById('watchedCount').textContent = counts.watched;
+        }
+
+        window.loadMovieList = function () {
+            let savedMovies = {};
+            try {
+                savedMovies = JSON.parse(localStorage.getItem('savedMovies') || '{}') || {};
+            } catch (error) {
+                console.error('Không đọc được danh sách phim:', error);
+                movieList.innerHTML = '<p>Không tải được danh sách phim đã lưu.</p>';
+                return;
+            }
+
+            const entries = Object.entries(savedMovies).filter(([, movie]) => movie && typeof movie === 'object');
+            const counts = {
+                want: entries.filter(([slug]) => window.getMovieWatchStatus(slug) === 'want').length,
+                watched: entries.filter(([slug]) => window.getMovieWatchStatus(slug) === 'watched').length
+            };
+            updateStatusTabs(counts);
+
+            const filteredMovies = entries.filter(([slug]) => window.getMovieWatchStatus(slug) === activeMovieStatus);
+            if (!filteredMovies.length) {
+                movieList.innerHTML = `<p class="movie-list-empty">${activeMovieStatus === 'want' ? 'Chưa có phim nào trong danh sách Muốn xem.' : 'Chưa có phim nào trong danh sách Đã xem.'}</p>`;
+                return;
+            }
+
+            movieList.innerHTML = filteredMovies.reverse().map(([slug, movie]) => {
+                const title = movie.name || slug;
+                const image = safeMovieImage(movie.thumb);
+                const year = movie.year || 'Đang cập nhật';
+                return `
+                    <article class="movie-card">
+                        <a class="movie-card-link" href="${movieLink(slug, movie)}">
+                            <div class="movie-poster-container">
+                                <img src="${escapeMovieText(image)}" alt="${escapeMovieText(title)}" class="movie-poster" loading="lazy" onerror="this.onerror=null;this.src='https://via.placeholder.com/300x450?text=No+Image'">
+                            </div>
+                            <div class="movie-info">
+                                <div class="movie-title">${escapeMovieText(title)}</div>
+                                <div class="movie-year">${escapeMovieText(year)}</div>
+                            </div>
+                        </a>
+                        ${window.renderMovieStatusButtons(slug, movie)}
+                    </article>
+                `;
+            }).join('');
+        };
+
+        document.querySelectorAll('[data-status-tab]').forEach(button => {
+            button.addEventListener('click', () => {
+                activeMovieStatus = button.dataset.statusTab;
+                window.history.replaceState({}, document.title, `${window.location.pathname}?tab=${activeMovieStatus}`);
+                window.loadMovieList();
+            });
+        });
+
+        window.onCloudSyncDataUpdated = function (changedKeys) {
+            if (changedKeys.includes('savedMovies')) window.loadMovieList();
+        };
+
+        window.loadMovieList();
+    </script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script src="auth.js?v=20261206-tv-qr"></script>
+</body>
+</html>

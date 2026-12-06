@@ -3,6 +3,9 @@
 !package.json
 !firebase.json
 !vercel.json
+!package-lock.json
+node_modules/
+.env*
 
 # OS files
 .DS_Store

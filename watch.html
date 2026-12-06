@@ -91,6 +91,13 @@
             console.warn('Nguồn phát có URL không hợp lệ.');
         }
         const slug = urlParams.get('slug') || '';
+        function movieDetailUrl(movieSlug) {
+            const encodedSlug = encodeURIComponent(movieSlug);
+            const hostname = window.location.hostname.toLowerCase();
+            return (hostname === 'dq-sigma.vercel.app' || hostname.endsWith('.vercel.app'))
+                ? `/phim/${encodedSlug}`
+                : `detail.html?slug=${encodedSlug}`;
+        }
         let loadApiIntroRange = null;
         let nextEpisodePlaybackUrl = '';
 
@@ -112,7 +119,7 @@
         // Fix lỗi ấn nút back bị chuyển qua lại giữa các tập đã xem
         const backBtn = document.getElementById('backBtn');
         if (slug) {
-            backBtn.href = `detail.html?slug=${encodeURIComponent(slug)}`;
+            backBtn.href = movieDetailUrl(slug);
         } else {
             backBtn.href = 'index.html';
         }
@@ -721,6 +728,6 @@
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-    <script src="auth.js?v=20261202-merge-sync"></script>
+    <script src="auth.js?v=20261206-tv-qr"></script>
 </body>
 </html>
